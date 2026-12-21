@@ -1,18 +1,13 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V30.0 - PROJETO REMASTERIZADO PRO EDITION
+    🛠️ NGPHU HUB V30.2 - HOVER LOCK + QUEST CLICK + LEVEL FIX
     ========================================================
-    FIX V30:
-    - FULL ESP: Box, Skeleton, Snapline, Health, Name, Level, Island
-    - Hiển thị Level Player chuẩn (check nhiều nguồn)
-    - Quest: CommF__ (2 gạch dưới)
-    - Abandon Easter Egg trước khi farm
-    - Auto Chest: đổi rương mới khi hết
-    - Auto Boss: chỉ đánh Boss
-    - Anti AFK: mặc định BẬT
-    - Hover Offset: 10 studs
-    - Fast Attack: 0.1s/cú
-    - Teleport Kho Đồ
+    FIX V30.2:
+    - Bay cố định trên đầu quái (Hover Lock) chỉ nhả khi tắt Farm
+    - Nhận quest tự động click chuột thật (Cướp -> Chấp nhận)
+    - Hiển thị Level chuẩn từ HUD (Lv 4 / Lv. 4)
+    - Phát hiện vùng an toàn -> NoPvP chính xác
+    - Khoảng cách đảo chuẩn (< 450)
     ========================================================
 ]]
 
@@ -30,6 +25,7 @@ local LocalPlayer = Players.LocalPlayer
 local Camera      = Workspace.CurrentCamera
 local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
 
+-- Dọn GUI cũ
 for _, g in ipairs(PlayerGui:GetChildren()) do
     if g:IsA("ScreenGui") and (g.Name:find("NGPHU") or g.Name:find("NGPHUHUB")) then
         g:Destroy()
@@ -44,7 +40,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V30.0"
+local VERSION = "V30.2"
 local CFG_FILE = "NGPHU_HUB_V30.cfg"
 
 -- ========================================================
@@ -70,6 +66,7 @@ local Config = {
     CameraLockRange   = 800,
     RequirePvP        = false,
     AimOnlyInFOV      = false,
+    ESPOnlyInFOV      = false,
 
     AutoFarmCandy     = false,
     CandyMinLevel     = 5,
@@ -360,7 +357,7 @@ local function getAimPoint(player)
 end
 
 -- ========================================================
--- FIX V30: LEVEL DETECT CHUẨN (nhiều nguồn)
+-- LEVEL DETECT V30.2 (FIX HUD "Lv 4")
 -- ========================================================
 local function parseNumber(val)
     if type(val) == "number" then
@@ -382,6 +379,30 @@ local function isLevelKey(name)
     return n == "level" or n == "lv" or n == "lvl"
         or n:find("level") or n:find("nivel")
         or n:find("cấp")
+end
+
+local function scanLevelLabels(root)
+    if not root then return nil end
+    local ok, result = pcall(function()
+        for _, d in ipairs(root:GetDescendants()) do
+            if d:IsA("TextLabel") then
+                local txt = tostring(d.Text)
+                local lvMatch = txt:match("^%s*[Ll][Vv]%.?%s*(%d+)")
+                if lvMatch then
+                    local n = tonumber(lvMatch)
+                    if n and n > 0 then return n end
+                end
+                local lvlMatch = txt:match("^%s*[Ll]evel%s*(%d+)")
+                if lvlMatch then
+                    local n = tonumber(lvlMatch)
+                    if n and n > 0 then return n end
+                end
+            end
+        end
+        return nil
+    end)
+    if ok then return result end
+    return nil
 end
 
 local function computeLevel(player)
@@ -427,7 +448,7 @@ local function computeLevel(player)
         end
     end
 
-    -- 4. PlayerGui.Main.Level (TextLabel - chuẩn game này)
+    -- 4. PlayerGui.Main.Level
     local pg = player:FindFirstChildOfClass("PlayerGui")
     if pg then
         local main = pg:FindFirstChild("Main")
@@ -438,20 +459,24 @@ local function computeLevel(player)
                 if num then return num end
             end
         end
-        -- Fallback: scan all TextLabels
-        for _, d in ipairs(pg:GetDescendants()) do
-            if d:IsA("TextLabel") then
-                local txt = tostring(d.Text)
-                local lower = txt:lower()
-                if lower:find("lv") or lower:find("level") then
-                    local num = parseNumber(txt)
-                    if num then return num end
-                end
-            end
-        end
     end
 
-    -- 5. Character child models (một số game lưu Level trên rig)
+    -- 5. HUD LocalPlayer (Lv 4 ở góc dưới trái)
+    if player == LocalPlayer then
+        local pg2 = player:FindFirstChildOfClass("PlayerGui")
+        if pg2 then
+            local v = scanLevelLabels(pg2)
+            if v then return v end
+        end
+        local cgVal = nil
+        pcall(function()
+            local cg = game:GetService("CoreGui")
+            cgVal = scanLevelLabels(cg)
+        end)
+        if cgVal then return cgVal end
+    end
+
+    -- 6. Fallback char
     if char then
         local okLvl, lvlModel = pcall(function()
             return char:FindFirstChild("Level")
@@ -531,6 +556,15 @@ local function getNPCPos(model)
     return nil
 end
 
+-- ========================================================
+-- TELEPORT + HOVER LOCK
+-- ========================================================
+local hoverLockActive = false
+local hoverLockTarget = nil
+local hoverLockPos = nil
+local hoverLastTP = 0
+local HOVER_TP_INTERVAL = 0.15
+
 local function teleportToPosition(pos)
     local char = LocalPlayer.Character
     if not char then return end
@@ -543,8 +577,55 @@ local function teleportToPosition(pos)
     if hum then pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end) end
 end
 
+local function setHoverLock(targetModel, hoverPos)
+    hoverLockActive = true
+    hoverLockTarget = targetModel
+    hoverLockPos = hoverPos
+end
+
+local function releaseHoverLock()
+    hoverLockActive = false
+    hoverLockTarget = nil
+    hoverLockPos = nil
+end
+
+-- Vòng lặp giữ vị trí trên đầu quái (chỉ chạy khi hoverLockActive = true)
+task.spawn(function()
+    while true do
+        task.wait(0.05)
+        if not hoverLockActive then continue end
+        if not LocalPlayer.Character then continue end
+        if not hoverLockTarget or not hoverLockTarget.Parent then
+            releaseHoverLock()
+            continue
+        end
+        local hum = hoverLockTarget:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then
+            releaseHoverLock()
+            continue
+        end
+        -- Cập nhật vị trí hover theo quái mỗi 0.15s
+        local now = os.clock()
+        if now - hoverLastTP >= HOVER_TP_INTERVAL then
+            hoverLastTP = now
+            local npcPos = getNPCPos(hoverLockTarget)
+            if npcPos then
+                local newHover = npcPos + Vector3.new(0, Config.HoverOffset or 10, 0)
+                hoverLockPos = newHover
+                local char = LocalPlayer.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                if root then
+                    pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+                    pcall(function() root.Velocity = Vector3.zero end)
+                    root.CFrame = CFrame.new(newHover)
+                end
+            end
+        end
+    end
+end)
+
 -- ========================================================
--- PVP DETECT
+-- PVP DETECT (FIX SAFEZONE)
 -- ========================================================
 local function parsePvPValue(v)
     if type(v) == "boolean" then return v end
@@ -559,6 +640,24 @@ end
 
 local function detectPvP(player)
     if not player then return false end
+
+    -- 1. Safezone check LocalPlayer
+    if player == LocalPlayer then
+        local pg = player:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            for _, d in ipairs(pg:GetDescendants()) do
+                if d:IsA("TextLabel") and d.Visible then
+                    local txt = string.lower(tostring(d.Text))
+                    if txt:find("vùng an toàn") or txt:find("safe zone")
+                    or txt:find("pvp bị vô hiệu") then
+                        return false
+                    end
+                end
+            end
+        end
+    end
+
+    -- 2. Attributes
     local okA, attrs = pcall(function() return player:GetAttributes() end)
     if okA and attrs then
         for k, v in pairs(attrs) do
@@ -569,6 +668,8 @@ local function detectPvP(player)
             end
         end
     end
+
+    -- 3. PlayerGui.Main.PvpDisabled / InCombat
     local pg = player:FindFirstChildOfClass("PlayerGui")
     if pg then
         local main = pg:FindFirstChild("Main")
@@ -584,6 +685,7 @@ local function detectPvP(player)
             end
         end
     end
+
     return false
 end
 
@@ -643,7 +745,7 @@ local function computeIslandName(player)
             bestName, bestDist = isl.name, d
         end
     end
-    return bestName or ""
+    return bestName or "Không rõ"
 end
 
 local function getIslandName(player)
@@ -773,7 +875,7 @@ local function performAttack()
 end
 
 -- ========================================================
--- QUEST LOGIC
+-- QUEST LOGIC V30.2 (Cướp -> Chấp nhận)
 -- ========================================================
 local function getCurrentQuestTitle()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
@@ -800,25 +902,96 @@ local function isQuestActiveFor(enemyName)
     return lower:find(string.lower(enemyName)) ~= nil
 end
 
+local function clickButton(btn)
+    if not btn or not VirtualInputManager then return false end
+    local ok, pos = pcall(function()
+        local p = btn.AbsolutePosition
+        local s = btn.AbsoluteSize
+        return Vector2.new(p.X + s.X / 2, p.Y + s.Y / 2)
+    end)
+    if not ok or not pos then return false end
+    pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
+        task.wait(0.05)
+        VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
+    end)
+    return true
+end
+
 local function findQuestGiverNPC(islandInfo)
     local npcs = Workspace:FindFirstChild("NPCs")
     if not npcs then return nil end
     local best, bestDist = nil, math.huge
+    local lowerTarget = string.lower(islandInfo.name)
     for _, obj in ipairs(npcs:GetChildren()) do
         if obj:FindFirstChildOfClass("Humanoid") then
             local n = string.lower(obj.Name)
             if n:find("quest") or n:find("giver") or n:find("nhiệm vụ") then
                 local pos = getNPCPos(obj)
                 if pos then
+                    local sameIsland = n:find(lowerTarget) ~= nil
                     local d = (pos - islandInfo.pos).Magnitude
-                    if d < 400 and d < bestDist then
-                        best, bestDist = obj, d
+                    if d < 400 then
+                        local score = d - (sameIsland and 300 or 0)
+                        if score < bestDist then
+                            best, bestDist = obj, score
+                        end
                     end
                 end
             end
         end
     end
     return best
+end
+
+local function clickCuopButton()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if not pg then return false end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextButton") and d.Visible then
+            local txt = string.lower(tostring(d.Text or ""))
+            if txt == "cướp" or txt == "cuop" or txt:find("cướp") then
+                if clickButton(d) then
+                    print("[Quest] Đã click nút Cướp")
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function clickChapNhanButton()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if not pg then return false end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextButton") and d.Visible then
+            local txt = string.lower(tostring(d.Text or ""))
+            if txt:find("chấp nhận") or txt:find("chap nhan") or txt:find("accept") then
+                if clickButton(d) then
+                    print("[Quest] Đã click nút Chấp nhận")
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function clickCloseDialogButton()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if not pg then return false end
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextButton") and d.Visible then
+            local txt = string.lower(tostring(d.Text or ""))
+            if txt:find("không sao") or txt:find("quay lại") or txt:find("close") then
+                if clickButton(d) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
 end
 
 local function abandonQuestProRemaster()
@@ -849,28 +1022,29 @@ local function startQuestProRemaster(islandInfo)
                 Enemy = info.enemy,
             }
             qr:InvokeServer("StartQuest", data)
-            print("[Quest] QuestRequest StartQuest:", info.quest, info.num)
         end
     end)
+    task.wait(0.2)
 
     pcall(function()
         local commF2 = getRemote("CommF__")
         if commF2 then commF2:InvokeServer("ProQuestProgress") end
     end)
+    task.wait(0.2)
 
-    pcall(function()
-        local pg = LocalPlayer:FindFirstChild("PlayerGui")
-        if not pg then return end
-        for _, d in ipairs(pg:GetDescendants()) do
-            if d:IsA("TextButton") then
-                local t = string.lower(tostring(d.Text or ""))
-                if t:find("chấp nhận") or t:find("accept") then
-                    d.MouseButton1Click:Fire()
-                    break
-                end
-            end
-        end
-    end)
+    local clickedCuop = clickCuopButton()
+    if clickedCuop then task.wait(0.4) end
+
+    local clickedAccept = clickChapNhanButton()
+    if clickedAccept then
+        task.wait(0.3)
+        print("[Quest] Đã nhận quest:", info.quest)
+        return
+    end
+
+    if not clickedCuop and not clickedAccept then
+        clickCloseDialogButton()
+    end
 end
 
 -- ========================================================
@@ -904,7 +1078,7 @@ local function openInventoryRemote()
 end
 
 -- ========================================================
--- AUTO CHEST
+-- AUTO CHEST / BOSS / STATS
 -- ========================================================
 local chestTarget = nil
 local chestLastChange = 0
@@ -919,14 +1093,10 @@ local function findAllChests()
     for _, obj in ipairs(Workspace:GetDescendants()) do
         if isChest(obj) and obj:IsA("BasePart") then
             local ok = pcall(function() return obj.Position end)
-            if ok then
-                table.insert(list, { obj = obj, pos = obj.Position })
-            end
+            if ok then table.insert(list, { obj = obj, pos = obj.Position }) end
         elseif isChest(obj) and obj:IsA("Model") then
             local pos = getNPCPos(obj)
-            if pos then
-                table.insert(list, { obj = obj, pos = pos })
-            end
+            if pos then table.insert(list, { obj = obj, pos = pos }) end
         end
     end
     return list
@@ -961,9 +1131,6 @@ local function jumpForChest()
     end
 end
 
--- ========================================================
--- AUTO BOSS
--- ========================================================
 local function findNearestBoss()
     local myRoot = getRoot(LocalPlayer)
     if not myRoot then return nil end
@@ -984,9 +1151,6 @@ local function findNearestBoss()
     return best
 end
 
--- ========================================================
--- AUTO STATS / HITBOX / RANDOM
--- ========================================================
 local function buyStat(statName)
     pcall(function()
         local req = getRemote("RequestAddStat")
@@ -1032,7 +1196,7 @@ local function randomFruitFullChoice()
 end
 
 -- ========================================================
--- FARM LOGIC
+-- FARM LOGIC V30.2 (HOVER LOCK)
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
@@ -1094,7 +1258,7 @@ end
 
 local function updateAutoFarmMaxLevel()
     local now = os.clock()
-    if now - questLastAction < 1.0 then return end
+    if now - questLastAction < 1.5 then return end
     questLastAction = now
 
     local playerLv = getPlayerLevel(LocalPlayer)
@@ -1121,7 +1285,7 @@ local function updateAutoFarmMaxLevel()
 
     if getCurrentQuestTitle() ~= "" and not active then
         abandonQuestProRemaster()
-        task.wait(0.3)
+        task.wait(0.4)
         return
     end
 
@@ -1133,9 +1297,10 @@ local function updateAutoFarmMaxLevel()
                 local dist = (pos - root.Position).Magnitude
                 if dist > 6 then
                     teleportToPosition(pos + Vector3.new(0, 5, 0))
+                    task.wait(0.4)
                     return
                 end
-                if now - questLastAccept > 1.5 then
+                if now - questLastAccept > 2.0 then
                     questLastAccept = now
                     startQuestProRemaster(isl)
                 end
@@ -1185,17 +1350,14 @@ task.spawn(function()
             continue
         end
         if not LocalPlayer.Character then continue end
-
         if chestTarget and not isChestAlive(chestTarget) then
             chestTarget = nil
             chestLastChange = os.clock()
         end
-
         if not chestTarget or (os.clock() - chestLastChange) > 5 then
             chestTarget = findNearestChest()
             chestLastChange = os.clock()
         end
-
         if chestTarget then
             local myRoot = getRoot(LocalPlayer)
             local dist = myRoot and (chestTarget.pos - myRoot.Position).Magnitude or math.huge
@@ -1205,9 +1367,7 @@ task.spawn(function()
             else
                 jumpForChest()
                 task.wait(0.5)
-                if not isChestAlive(chestTarget) then
-                    chestTarget = nil
-                end
+                if not isChestAlive(chestTarget) then chestTarget = nil end
             end
         end
     end
@@ -1231,11 +1391,14 @@ task.spawn(function()
                     if dist > 20 then
                         teleportToPosition(pos + Vector3.new(0, Config.HoverOffset, 0))
                     else
+                        setHoverLock(boss, pos + Vector3.new(0, Config.HoverOffset, 0))
                         if Config.AutoEquipWeapon then equipWeaponOfType(Config.WeaponType) end
                         performAttack()
                     end
                 end
             end
+        else
+            releaseHoverLock()
         end
     end
 end)
@@ -1299,9 +1462,7 @@ task.spawn(function()
             continue
         end
         if not LocalPlayer.Character then continue end
-
         if Config.AutoRandomFruit then randomFruitFullChoice() end
-
         local elf = findMagicElf()
         if elf then
             local pos = getNPCPos(elf)
@@ -1326,13 +1487,21 @@ task.spawn(function()
     end
 end)
 
--- Farm Loop chính
+-- ========================================================
+-- FARM LOOP CHÍNH V30.2 (HOVER LOCK)
+-- ========================================================
 task.spawn(function()
     while true do
         task.wait(0.15)
-        if not Config.AutoFarmCandy and not Config.AutoFarmMaxLv then continue end
+        if not Config.AutoFarmCandy and not Config.AutoFarmMaxLv then
+            releaseHoverLock()
+            continue
+        end
         if screenRotatingRight then continue end
-        if not LocalPlayer.Character then continue end
+        if not LocalPlayer.Character then
+            releaseHoverLock()
+            continue
+        end
 
         local now = os.clock()
 
@@ -1365,6 +1534,7 @@ task.spawn(function()
         or farmTarget.model:FindFirstChildOfClass("Humanoid").Health <= 0 then
 
             farmTarget = nil
+            releaseHoverLock()
             local list = scanNormalNPCsByLevel(minLv, maxLv)
             if #list > 0 then
                 table.sort(list, function(a, b)
@@ -1373,8 +1543,10 @@ task.spawn(function()
                     return (a.pos - myRoot.Position).Magnitude < (b.pos - myRoot.Position).Magnitude
                 end)
                 local chosen = list[1]
-                teleportToPosition(chosen.pos + Vector3.new(0, Config.HoverOffset, 0))
+                local hoverPos = chosen.pos + Vector3.new(0, Config.HoverOffset, 0)
+                teleportToPosition(hoverPos)
                 farmTarget = chosen
+                setHoverLock(chosen.model, hoverPos)
                 print(string.format("[Farm] TP -> %s (Lv.%d)", chosen.model.Name, chosen.level))
             end
         end
@@ -1393,6 +1565,12 @@ task.spawn(function()
                         height = math.abs(head.Position.Y - hrp.Position.Y) + (Config.HoverOffset or 10)
                     end
                     local hoverPos = npcPos + Vector3.new(0, height, 0)
+                    -- Giữ hover lock (nếu chưa có)
+                    if not hoverLockActive or hoverLockTarget ~= farmTarget.model then
+                        setHoverLock(farmTarget.model, hoverPos)
+                    else
+                        hoverLockPos = hoverPos
+                    end
 
                     local targetHead = head and head.Position or npcPos
                     local distToHead = (targetHead - myRoot.Position).Magnitude
@@ -1408,13 +1586,15 @@ task.spawn(function()
                         performAttack()
                     end
                 end
+            else
+                releaseHoverLock()
             end
         end
     end
 end)
 
 -- ========================================================
--- FULL ESP (V30 - FULL MAP)
+-- FULL ESP
 -- ========================================================
 local BODY_PART_NAMES = {
     "Head", "Torso", "UpperTorso", "LowerTorso",
@@ -1749,7 +1929,6 @@ RunService.RenderStepped:Connect(function()
             obj.box.Position = UDim2.fromOffset(minX, minY)
             obj.box.Size = UDim2.fromOffset(w, h)
 
-            -- Name
             if Config.ShowName then
                 obj.nameLbl.Visible = true
                 obj.nameLbl.Position = UDim2.new(0, -50, 0, -20)
@@ -1759,7 +1938,6 @@ RunService.RenderStepped:Connect(function()
                 obj.nameLbl.Visible = false
             end
 
-            -- Level (hiển thị rõ)
             if Config.ShowLevel then
                 obj.levelLbl.Visible = true
                 obj.levelLbl.Position = UDim2.new(0, -50, 0, -36)
@@ -1770,7 +1948,6 @@ RunService.RenderStepped:Connect(function()
                 obj.levelLbl.Visible = false
             end
 
-            -- Info: Island + PvP + Distance
             local parts = {}
             if Config.ShowIsland then
                 local islandText = getIslandName(player)
@@ -1792,7 +1969,6 @@ RunService.RenderStepped:Connect(function()
             obj.infoLbl.TextColor3 = inPvP and Config.ColorPvP or Config.ColorNoPvP
             obj.infoLbl.Visible = true
 
-            -- Health
             if Config.ShowHealth then
                 local hp = hum.Health / math.max(hum.MaxHealth, 1)
                 obj.healthBg.Visible = true
@@ -1909,7 +2085,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 -- ========================================================
--- UI V30.0
+-- UI V30.2
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2292,7 +2468,7 @@ local function createWelcomeBanner(parent)
     d.Size = UDim2.new(1, -60, 0, 13)
     d.Position = UDim2.new(0, 48, 0, 29)
     d.BackgroundTransparency = 1
-    d.Text = "Full ESP + Level + Auto Farm PRO!"
+    d.Text = "Hover Lock + Quest Click + Level Fix!"
     d.TextColor3 = COLORS.TextDim
     d.TextSize = 10
     d.Font = Enum.Font.Gotham
@@ -2666,7 +2842,7 @@ local function buildUI()
     -- 1. TRANG CHỦ
     local HomePage = createPage("home")
     createWelcomeBanner(HomePage)
-    createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado Pro V30")
+    createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado Pro V30.2")
     createActionRow(HomePage, "👁", "Mở mục Visual", "FULL ESP + Level + Health + Distance", function() setTab("visual") end)
     createActionRow(HomePage, "🍬", "Mở mục Farm", "Auto Candy 5-100 / Max Level", function() setTab("combat") end)
     createActionRow(HomePage, "🥊", "Mở mục PvP", "Camera Lock (mặc định TẮT)", function() setTab("pvp") end)
@@ -2687,6 +2863,9 @@ local function buildUI()
         if v then
             questLastAction = 0
             questLastAccept = 0
+        end
+        if not v then
+            releaseHoverLock()
         end
     end)
 
@@ -2819,26 +2998,23 @@ local function buildUI()
     local InfoPage = createPage("info")
     createSectionHeader(InfoPage, "ℹ", "Thông Tin")
     local infoLbl = Instance.new("TextLabel")
-    infoLbl.Size = UDim2.new(1, 0, 0, 160)
+    infoLbl.Size = UDim2.new(1, 0, 0, 180)
     infoLbl.BackgroundColor3 = COLORS.Card
     infoLbl.RichText = true
     infoLbl.Text = string.format(
         "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
-        "• Projeto Remasterizado PRO V30\n" ..
-        "• FULL ESP: Box, Skeleton, Snapline, Health\n" ..
-        "• Level Player (5 nguồn detect)\n" ..
-        "• Island + PvP + Distance\n" ..
-        "• Quest: CommF__ (2 gạch dưới)\n" ..
-        "• Abandon Easter Egg trước khi farm\n" ..
+        "• Projeto Remasterizado PRO V30.2\n" ..
+        "• Hover Lock: Cố định trên đầu quái\n" ..
+        "• Quest: Click Cướp -> Chấp nhận\n" ..
+        "• Level: 5 nguồn detect (HUD Lv X)\n" ..
+        "• Island: Chuẩn < 450m\n" ..
+        "• PvP: Safezone auto NoPvP\n" ..
         "• Auto Candy: Lv 5-100\n" ..
         "• Auto Max Level: Lv 750 → Fountain\n" ..
-        "• Auto Chest: đổi rương mới khi hết\n" ..
-        "• Auto Boss: chỉ đánh tên Boss\n" ..
         "• Fast Attack: 0.1s/cú\n" ..
-        "• Hover Offset: %d studs\n" ..
         "• Anti AFK: mặc định BẬT\n" ..
         "• TP %d đảo + Kho Đồ",
-        VERSION, Config.HoverOffset, #Islands
+        VERSION, #Islands
     )
     infoLbl.TextColor3 = COLORS.Text
     infoLbl.TextSize = 10
@@ -2913,14 +3089,9 @@ end
 pcall(buildUI)
 updateFOVCircle()
 
-print("✅ NGPHU HUB " .. VERSION .. " - PROJETO REMASTERIZADO PRO đã load!")
-print("   - FULL ESP: Box, Skeleton, Snapline, Health, Name, Level, Island, PvP, Distance")
-print("   - Level Player: 5 nguồn detect (leaderstats, attrs, PlayerGui, char)")
-print("   - Quest: CommF__ + Abandon Easter Egg")
-print("   - Auto Candy: Lv 5-100")
-print("   - Auto Max Level: Lv 750 → Fountain")
-print("   - Auto Chest: đổi rương mới khi hết")
-print("   - Auto Boss: chỉ đánh tên Boss")
-print("   - Fast Attack: 0.1s/cú")
-print("   - Anti AFK: mặc định BẬT")
-print("   - TP: " .. #Islands .. " đảo + Kho Đồ")
+print("✅ NGPHU HUB " .. VERSION .. " - HOVER LOCK + QUEST CLICK + LEVEL FIX đã load!")
+print("   - Hover Lock: Cố định trên đầu quái, chỉ nhả khi tắt Farm")
+print("   - Quest: Click Cướp -> Chấp nhận (chuột thật)")
+print("   - Level: Scan HUD Lv X chuẩn")
+print("   - PvP: Safezone auto NoPvP")
+print("   - Island: Chuẩn < 450m")
