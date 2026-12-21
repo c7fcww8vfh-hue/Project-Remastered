@@ -1,12 +1,12 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V14 - MACRO COMBO (TP + DARK BLADE Z/X + MELEE X/Z/C)
+    🛠️ NGPHU HUB V15 - MACRO COMBO FIXED
     ========================================================
-    - Nút MACRO: tốc biến → Dark Blade Z/X → Võ X/Z/C
-    - Box vừa nhân vật, mô phỏng khoảng cách
-    - PvP check kỹ + [PvP]/[NoPvP] trên box
-    - Nút LOCK: ấn = toggle, vuốt = di chuyển
-    - Save/load config, click anywhere aim, camera lock 0.7x
+    - Macro: phím R (dịch chuyển) → Dark Blade Z/X → Võ X/Z/C
+    - ESP mượt (cache body parts, giảm tần suất tính toán)
+    - FOV DÙNG CHUNG cho Silent Aim + Camera Lock + Macro
+    - Macro tự click vào player gần nhất khi dùng chiêu
+    - Teleport hiện LIST TẤT CẢ ĐẢO (Sea 1/2/3 + Workspace)
     ========================================================
 ]]
 
@@ -15,13 +15,14 @@ local Workspace        = game:GetService("Workspace")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage= game:GetService("ReplicatedStorage")
+local VirtualInputManager = game:GetService("VirtualInputManager")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera      = Workspace.CurrentCamera
 local MenuGui
 
-local VERSION = "V14"
-local CFG_FILE = "NGPHU_HUB_V14.cfg"
+local VERSION = "V15"
+local CFG_FILE = "NGPHU_HUB_V15.cfg"
 
 -- ========================================================
 -- CONFIG
@@ -36,13 +37,12 @@ local Config = {
     ShowFOVCircle   = true,
 
     ESP_MaxDistance = math.huge,
-
     LevelFilter     = false,
     MinLevel        = 1,
     MaxLevel        = 9999,
 
     SilentAimEnabled = true,
-    AimbotFOV        = 360,
+    AimbotFOV        = 360,          -- 🔥 FOV DÙNG CHUNG
     AimbotRange      = 2500,
 
     CameraLockEnabled = true,
@@ -57,12 +57,11 @@ local Config = {
     ESP_LiftScale  = 1.5,
     ESP_DistanceShrink = true,
     ESP_DistanceRef    = 300,
-
     Camera_AimHeightRatio = 0.7,
 
     MacroEnabled     = true,
     MacroStepDelay   = 0.15,
-    MacroTPDistance  = 12,
+    MacroRange       = 100,          -- phạm vi tìm target cho macro
 
     NoCooldownEnabled = false,
 
@@ -472,9 +471,26 @@ local function getIslandName(player)
 end
 
 -- ========================================================
--- ESP BOX
+-- ESP BOX (ĐÃ TỐI ƯU - KHÔNG GIẬT)
 -- ========================================================
-local function getBodyCorners(char)
+local bodyCache = {}       -- cache body parts mỗi player
+local bodyCacheTime = {}   -- thời gian cache
+local CACHE_DURATION = 0.5 -- cache body parts 0.5s
+
+local function getBodyParts(player)
+    local now = os.clock()
+    if bodyCache[player] and (now - bodyCacheTime[player]) < CACHE_DURATION then
+        local parts = bodyCache[player]
+        local valid = {}
+        for _, p in ipairs(parts) do
+            if p and p.Parent then table.insert(valid, p) end
+        end
+        if #valid > 0 then return valid end
+    end
+
+    local char = player.Character
+    if not char then return {} end
+
     local parts = {}
     for _, d in ipairs(char:GetDescendants()) do
         if d:IsA("BasePart") and d.Transparency < 1 then
@@ -487,6 +503,15 @@ local function getBodyCorners(char)
             if not inTool then table.insert(parts, d) end
         end
     end
+
+    bodyCache[player] = parts
+    bodyCacheTime[player] = now
+    return parts
+end
+
+local function getBodyCorners(char)
+    local player = Players:GetPlayerFromCharacter(char)
+    local parts = player and getBodyParts(player) or {}
 
     if #parts == 0 then
         local root = char:FindFirstChild("HumanoidRootPart")
@@ -509,14 +534,16 @@ local function getBodyCorners(char)
     local maxV = Vector3.new(-math.huge, -math.huge, -math.huge)
 
     for _, p in ipairs(parts) do
-        local cf, sz = p.CFrame, p.Size
-        local h = sz / 2
-        for _, sx in ipairs({-1, 1}) do
-            for _, sy in ipairs({-1, 1}) do
-                for _, sz2 in ipairs({-1, 1}) do
-                    local corner = cf * Vector3.new(sx * h.X, sy * h.Y, sz2 * h.Z)
-                    minV = Vector3.new(math.min(minV.X, corner.X), math.min(minV.Y, corner.Y), math.min(minV.Z, corner.Z))
-                    maxV = Vector3.new(math.max(maxV.X, corner.X), math.max(maxV.Y, corner.Y), math.max(maxV.Z, corner.Z))
+        if p.Parent then
+            local cf, sz = p.CFrame, p.Size
+            local h = sz / 2
+            for _, sx in ipairs({-1, 1}) do
+                for _, sy in ipairs({-1, 1}) do
+                    for _, sz2 in ipairs({-1, 1}) do
+                        local corner = cf * Vector3.new(sx * h.X, sy * h.Y, sz2 * h.Z)
+                        minV = Vector3.new(math.min(minV.X, corner.X), math.min(minV.Y, corner.Y), math.min(minV.Z, corner.Z))
+                        maxV = Vector3.new(math.max(maxV.X, corner.X), math.max(maxV.Y, corner.Y), math.max(maxV.Z, corner.Z))
+                    end
                 end
             end
         end
@@ -649,6 +676,7 @@ local function drawLine(parent, p1, p2, color, thickness)
     line.Parent = parent
 end
 
+-- 🔥 FOV DÙNG CHUNG CHO MỌI AIM
 local function isInFOV(targetPos)
     if Config.AimbotFOV >= 360 then return true end
     local camCF = Camera.CFrame
@@ -734,13 +762,19 @@ local function removeESP(player)
         o.box:Destroy(); o.skeleton:Destroy(); o.lineC:Destroy()
     end
     ESPObjects[player] = nil
+    bodyCache[player] = nil
+    bodyCacheTime[player] = nil
 end
 
 -- ========================================================
--- RENDER LOOP ESP
+-- RENDER LOOP ESP (tối ưu - giảm giật)
 -- ========================================================
+local frameCount = 0
+
 RunService.RenderStepped:Connect(function()
+    frameCount = frameCount + 1
     updateFOVCircle()
+
     local vp = Camera.ViewportSize
     local cx, cy = vp.X / 2, vp.Y / 2
     local myRoot = getRoot(LocalPlayer)
@@ -844,33 +878,36 @@ RunService.RenderStepped:Connect(function()
             obj.box.Visible = false
         end
 
-        for _, c in ipairs(obj.skeleton:GetChildren()) do
-            if c:IsA("Frame") then c:Destroy() end
-        end
-        if Config.SkeletonEnabled then
-            obj.skeleton.Visible = true
-            for _, pair in ipairs(getSkeletonPairs(char)) do
-                local p1, on1 = Camera:WorldToViewportPoint(pair[1].Position)
-                local p2, on2 = Camera:WorldToViewportPoint(pair[2].Position)
-                if p1.Z > 0 and p2.Z > 0 then
-                    drawLine(obj.skeleton, Vector2.new(p1.X, p1.Y), Vector2.new(p2.X, p2.Y),
-                        Config.ColorSkeleton, 1.5)
-                end
+        -- Skeleton - chỉ vẽ mỗi 2 frame để giảm giật
+        if frameCount % 2 == 0 then
+            for _, c in ipairs(obj.skeleton:GetChildren()) do
+                if c:IsA("Frame") then c:Destroy() end
             end
-        else
-            obj.skeleton.Visible = false
-        end
+            if Config.SkeletonEnabled then
+                obj.skeleton.Visible = true
+                for _, pair in ipairs(getSkeletonPairs(char)) do
+                    local p1, on1 = Camera:WorldToViewportPoint(pair[1].Position)
+                    local p2, on2 = Camera:WorldToViewportPoint(pair[2].Position)
+                    if p1.Z > 0 and p2.Z > 0 then
+                        drawLine(obj.skeleton, Vector2.new(p1.X, p1.Y), Vector2.new(p2.X, p2.Y),
+                            Config.ColorSkeleton, 1.5)
+                    end
+                end
+            else
+                obj.skeleton.Visible = false
+            end
 
-        for _, c in ipairs(obj.lineC:GetChildren()) do
-            if c:IsA("Frame") then c:Destroy() end
-        end
-        if Config.LineEnabled then
-            local head = char:FindFirstChild("Head") or getRoot(player)
-            if head then
-                local sp = Camera:WorldToViewportPoint(head.Position)
-                if sp.Z > 0 and isInFOV(head.Position) then
-                    drawLine(obj.lineC, Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y),
-                        Config.ColorLine, 1.2)
+            for _, c in ipairs(obj.lineC:GetChildren()) do
+                if c:IsA("Frame") then c:Destroy() end
+            end
+            if Config.LineEnabled then
+                local head = char:FindFirstChild("Head") or getRoot(player)
+                if head then
+                    local sp = Camera:WorldToViewportPoint(head.Position)
+                    if sp.Z > 0 and isInFOV(head.Position) then
+                        drawLine(obj.lineC, Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y),
+                            Config.ColorLine, 1.2)
+                    end
                 end
             end
         end
@@ -880,12 +917,12 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- AIMBOT
+-- AIMBOT (FOV CHUNG)
 -- ========================================================
 local aimLockTarget = nil
 local aimLockUntil  = 0
 
-local function findBestTarget()
+local function findBestTarget(range, useFOV)
     local best, bestDist = nil, math.huge
     local myRoot = getRoot(LocalPlayer)
     local camPos = Camera.CFrame.Position
@@ -907,7 +944,9 @@ local function findBestTarget()
                 if passFilter then
                     local myPos = myRoot and myRoot.Position or camPos
                     local dist = (aimPt - myPos).Magnitude
-                    if dist <= Config.AimbotRange and isInFOV(aimPt) then
+                    local rangeOK = dist <= (range or Config.AimbotRange)
+                    local fovOK = (not useFOV) or isInFOV(aimPt)
+                    if rangeOK and fovOK then
                         local sp = Camera:WorldToViewportPoint(aimPt)
                         local screenDist = math.sqrt(
                             (sp.X - vp.X/2)^2 + (sp.Y - vp.Y/2)^2
@@ -943,7 +982,7 @@ end
 
 local function silentAimFire()
     if not Config.SilentAimEnabled then return end
-    local target = findBestTarget()
+    local target = findBestTarget(Config.AimbotRange, true)
     if not target then
         print("[NGPHU HUB] Không có target trong FOV/PvP")
         return
@@ -970,7 +1009,7 @@ RunService.Heartbeat:Connect(function()
 end)
 
 -- ========================================================
--- CAMERA LOCK
+-- CAMERA LOCK (dùng chung FOV)
 -- ========================================================
 local function findClosestTargetForCamera()
     local best, bestDist = nil, math.huge
@@ -1028,7 +1067,7 @@ pcall(function()
                     or lower:find("attack")
                     or lower:find("weapon")
                     or lower:find("fruit") then
-                        local target = findBestTarget()
+                        local target = findBestTarget(Config.AimbotRange, true)
                         if target then snapAimToTarget(target, true) end
                     end
                 end
@@ -1060,7 +1099,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
         local pos = input.Position
         if not isPointInOurGui(pos.X, pos.Y) then
             if Config.SilentAimEnabled then
-                local target = findBestTarget()
+                local target = findBestTarget(Config.AimbotRange, true)
                 if target then snapAimToTarget(target, true) end
             end
         end
@@ -1081,7 +1120,7 @@ local function hookToolAim(tool)
         tool:SetAttribute("NGPHU_AimTool", true)
         tool.Activated:Connect(function()
             if Config.SilentAimEnabled then
-                local target = findBestTarget()
+                local target = findBestTarget(Config.AimbotRange, true)
                 if target then snapAimToTarget(target, true) end
             end
         end)
@@ -1113,13 +1152,13 @@ local function hookOne(d)
         d:SetAttribute("NGPHU_AimHook", true)
         d.MouseButton1Down:Connect(function()
             if Config.SilentAimEnabled then
-                local target = findBestTarget()
+                local target = findBestTarget(Config.AimbotRange, true)
                 if target then snapAimToTarget(target, true) end
             end
         end)
         d.Activated:Connect(function()
             if Config.SilentAimEnabled then
-                local target = findBestTarget()
+                local target = findBestTarget(Config.AimbotRange, true)
                 if target then snapAimToTarget(target, true) end
             end
         end)
@@ -1135,7 +1174,30 @@ local function hookGuiButtons()
 end
 
 -- ========================================================
--- 🔥 MACRO COMBO
+-- 🔥 CLICK TARGET (MÔ PHỎNG CLICK CHUỘT VÀO TARGET)
+-- ========================================================
+local function clickTarget(target)
+    if not target then return end
+    local aimPt = getESPCenter(target) or getAimPoint(target)
+    if not aimPt then return end
+
+    local sp, on = Camera:WorldToViewportPoint(aimPt)
+    if sp.Z <= 0 then return end
+
+    pcall(function()
+        local vp = Camera.ViewportSize
+        VirtualInputManager:SendMouseButtonEvent(
+            sp.X, sp.Y, 0, true, game, 0
+        )
+        task.wait(0.05)
+        VirtualInputManager:SendMouseButtonEvent(
+            sp.X, sp.Y, 0, false, game, 0
+        )
+    end)
+end
+
+-- ========================================================
+-- 🔥 MACRO COMBO (PHÍM R + CLICK)
 -- ========================================================
 local function getBackpackTools()
     local list = {}
@@ -1238,94 +1300,92 @@ local function runMacroCombo()
             return
         end
 
-        local target = nil
-        local bestDist = math.huge
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LocalPlayer and p.Character then
-                local hum = p.Character:FindFirstChildOfClass("Humanoid")
-                local root = getRoot(p)
-                if hum and hum.Health > 0 and root then
-                    if not Config.RequirePvP or isPlayerInPvP(p) then
-                        local d = (root.Position - myRoot.Position).Magnitude
-                        if d <= Config.AimbotRange and d < bestDist then
-                            target = p
-                            bestDist = d
-                        end
-                    end
-                end
-            end
-        end
-
+        -- 1. Tìm target gần nhất trong FOV
+        local target = findBestTarget(Config.MacroRange, true)
         if not target then
-            print("[NGPHU HUB MACRO] ❌ Không có target")
+            print("[NGPHU HUB MACRO] ❌ Không có target trong FOV " .. Config.AimbotFOV .. "°")
             macroRunning = false
             return
         end
 
-        print(string.format("[NGPHU HUB MACRO] 🎯 Target: %s (%.0f studs)", target.Name, bestDist))
-
         local targetRoot = getRoot(target)
-        if targetRoot then
-            local dir = (myRoot.Position - targetRoot.Position)
-            if dir.Magnitude > 0.01 then
-                local tpPos = targetRoot.Position + dir.Unit * Config.MacroTPDistance
-                tpPos = Vector3.new(tpPos.X, targetRoot.Position.Y + 5, tpPos.Z)
-                pcall(function() myRoot.AssemblyLinearVelocity = Vector3.zero end)
-                pcall(function() myRoot.Velocity = Vector3.zero end)
-                myRoot.CFrame = CFrame.new(tpPos, targetRoot.Position)
-                local hum = myChar:FindFirstChildOfClass("Humanoid")
-                if hum then
-                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end)
-                end
-                task.wait(0.05)
-                snapAimToTarget(target, true)
-            end
+        if not targetRoot then
+            macroRunning = false
+            return
         end
+
+        local dist = (targetRoot.Position - myRoot.Position).Magnitude
+        print(string.format("[NGPHU HUB MACRO] 🎯 Target: %s (%.0f studs)", target.Name, dist))
+
+        -- 2. 🔥 DÙNG PHÍM R để dịch chuyển lại gần
+        snapAimToTarget(target, true)
+        task.wait(0.05)
+        pressKey(Enum.KeyCode.R)
+        print("[NGPHU HUB MACRO] 🏃 Dùng phím R tiếp cận")
         task.wait(Config.MacroStepDelay)
 
+        -- Kiểm tra lại khoảng cách
+        local targetRoot2 = getRoot(target)
+        if targetRoot2 then
+            local newDist = (targetRoot2.Position - myRoot.Position).Magnitude
+            print(string.format("[NGPHU HUB MACRO] 📏 Khoảng cách sau R: %.0f studs", newDist))
+        end
+
+        -- 3. EQUIP Dark Blade
         local db = findDarkBlade()
         if db then
             equipTool(db)
             print("[NGPHU HUB MACRO] ⚔️ Equip Dark Blade")
             task.wait(Config.MacroStepDelay)
 
+            -- Z + click
             snapAimToTarget(target, true)
             task.wait(0.05)
             pressKey(Enum.KeyCode.Z)
             activateTool(db)
+            clickTarget(target)          -- 🔥 click target
             task.wait(Config.MacroStepDelay)
 
+            -- X + click
             snapAimToTarget(target, true)
             task.wait(0.05)
             pressKey(Enum.KeyCode.X)
             activateTool(db)
+            clickTarget(target)          -- 🔥 click target
             task.wait(Config.MacroStepDelay)
         else
             print("[NGPHU HUB MACRO] ⚠️ Không tìm thấy Dark Blade")
         end
 
+        -- 4. EQUIP VÕ (Melee)
         local melee = findMeleeTool()
         if melee then
             equipTool(melee)
             print("[NGPHU HUB MACRO] 👊 Equip Võ: " .. melee.Name)
             task.wait(Config.MacroStepDelay)
 
+            -- X + click
             snapAimToTarget(target, true)
             task.wait(0.05)
             pressKey(Enum.KeyCode.X)
             activateTool(melee)
+            clickTarget(target)
             task.wait(Config.MacroStepDelay)
 
+            -- Z + click
             snapAimToTarget(target, true)
             task.wait(0.05)
             pressKey(Enum.KeyCode.Z)
             activateTool(melee)
+            clickTarget(target)
             task.wait(Config.MacroStepDelay)
 
+            -- C + click
             snapAimToTarget(target, true)
             task.wait(0.05)
             pressKey(Enum.KeyCode.C)
             activateTool(melee)
+            clickTarget(target)
             task.wait(Config.MacroStepDelay)
         else
             print("[NGPHU HUB MACRO] ⚠️ Không tìm thấy Võ (Melee)")
@@ -1786,14 +1846,14 @@ addToggle("⚡ No Cooldown",      Config.NoCooldownEnabled, function(v)
 end)
 addToggle("⚔️ Macro Combo",     Config.MacroEnabled,    function(v) Config.MacroEnabled = v end)
 
-addSlider("🎯 Aimbot FOV", 10, 360, Config.AimbotFOV, function(v)
+addSlider("🎯 FOV CHUNG (Aim/Cam/Macro)", 10, 360, Config.AimbotFOV, function(v)
     Config.AimbotFOV = math.floor(v)
 end)
 addSlider("🎯 Aimbot Range", 100, 5000, Config.AimbotRange, function(v)
     Config.AimbotRange = math.floor(v)
 end)
-addSlider("📏 Macro TP Distance", 4, 40, Config.MacroTPDistance, function(v)
-    Config.MacroTPDistance = v
+addSlider("🎯 Macro Range", 20, 500, Config.MacroRange, function(v)
+    Config.MacroRange = math.floor(v)
 end)
 addSlider("⏱️ Macro Step Delay", 0.05, 0.5, Config.MacroStepDelay, function(v)
     Config.MacroStepDelay = v
@@ -1810,7 +1870,7 @@ addButton("⚔️ CHẠY MACRO COMBO NGAY", Color3.fromRGB(180, 60, 200), functi
     runMacroCombo()
 end)
 
-addButton("🏝️ TELEPORT FULL ĐẢO", Color3.fromRGB(70, 120, 200), function()
+addButton("🏝️ TELEPORT ALL ĐẢO", Color3.fromRGB(70, 120, 200), function()
     TPMenu.Visible = not TPMenu.Visible
 end)
 
@@ -1820,9 +1880,9 @@ addButton("💾 LƯU CONFIG", Color3.fromRGB(0, 130, 170), function()
 end)
 
 local HintLbl = Instance.new("TextLabel")
-HintLbl.Size = UDim2.new(1, -8, 0, 80)
+HintLbl.Size = UDim2.new(1, -8, 0, 90)
 HintLbl.BackgroundTransparency = 1
-HintLbl.Text = "💡 Silent Aim: nhấn E/Z/X/C/V/F hoặc nút cam.\n⚔️ Macro: bấm nút MACRO (tốc biến → Dark Blade Z/X → Võ X/Z/C).\n📷 LOCK: ấn = bật/tắt, vuốt = di chuyển.\n🏝️ TP Đảo: menu có thanh cuộn, chọn từng đảo Sea 1."
+HintLbl.Text = "💡 FOV CHUNG: 1 slider duy nhất cho Aim/Cam/Macro.\n⚔️ Macro: phím R tiếp cận → Dark Blade Z/X → Võ X/Z/C, mỗi chiêu đều click target.\n📷 LOCK: ấn = bật/tắt, vuốt = di chuyển.\n🏝️ TP Đảo: menu cuộn, list TẤT CẢ đảo (Sea 1/2/3 + Workspace)."
 HintLbl.TextColor3 = Color3.fromRGB(150, 150, 170)
 HintLbl.TextSize = 11
 HintLbl.Font = Enum.Font.Gotham
@@ -1832,10 +1892,10 @@ HintLbl.TextYAlignment = Enum.TextYAlignment.Top
 HintLbl.Parent = Scroll
 
 -- ========================================================
--- TP SUB-MENU
+-- TP SUB-MENU (LIST TẤT CẢ ĐẢO)
 -- ========================================================
 local TPMenu = Instance.new("Frame")
-TPMenu.Size = UDim2.new(0, 240, 0, 480)
+TPMenu.Size = UDim2.new(0, 260, 0, 520)
 TPMenu.Position = UDim2.new(0, 306, 0, 60)
 TPMenu.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
 TPMenu.BorderSizePixel = 0
@@ -1851,7 +1911,7 @@ local TPHeader = Instance.new("TextLabel")
 TPHeader.Size = UDim2.new(1, 0, 0, 36)
 TPHeader.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
 TPHeader.BorderSizePixel = 0
-TPHeader.Text = "🏝️ FULL ĐẢO (CUỘN)"
+TPHeader.Text = "🏝️ ALL ĐẢO (CUỘN)"
 TPHeader.TextColor3 = Color3.fromRGB(70, 160, 255)
 TPHeader.TextSize = 13
 TPHeader.Font = Enum.Font.GothamBold
@@ -1912,11 +1972,13 @@ local function addSectionLabel(text, color)
     lbl.Parent = TPScroll
 end
 
+-- 🔥 QUÉT TẤT CẢ ĐẢO TRONG WORKSPACE + SEA 1/2/3 + ISLANDS FOLDER
 local function buildTPList()
     for _, c in ipairs(TPScroll:GetChildren()) do
         if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
     end
 
+    -- 1. Sea remotes
     addSectionLabel("── ĐI SEA NHANH ──", Color3.fromRGB(120, 255, 180))
     for label, remote in pairs(SeaRemotes) do
         addTPItem(label, Color3.fromRGB(0, 130, 170), function()
@@ -1924,7 +1986,8 @@ local function buildTPList()
         end)
     end
 
-    addSectionLabel("── SEA 1: KÉO CHỌN ĐẢO ──", Color3.fromRGB(255, 200, 80))
+    -- 2. Sea 1
+    addSectionLabel("── SEA 1 (" .. #Sea1Islands .. " đảo) ──", Color3.fromRGB(255, 200, 80))
     local sea1Names = {}
     for name, _ in pairs(Sea1Islands) do table.insert(sea1Names, name) end
     table.sort(sea1Names)
@@ -1936,7 +1999,8 @@ local function buildTPList()
         end)
     end
 
-    addSectionLabel("── SEA 2: KÉO CHỌN ĐẢO ──", Color3.fromRGB(255, 200, 80))
+    -- 3. Sea 2
+    addSectionLabel("── SEA 2 (" .. #Sea2Islands .. " đảo) ──", Color3.fromRGB(255, 200, 80))
     local sea2Names = {}
     for name, _ in pairs(Sea2Islands) do table.insert(sea2Names, name) end
     table.sort(sea2Names)
@@ -1944,10 +2008,12 @@ local function buildTPList()
         local cf = Sea2Islands[name]
         addTPItem("🏝️ " .. name, Color3.fromRGB(45, 45, 55), function()
             teleportCF(cf)
+            print("[NGPHU HUB TP] -> " .. name)
         end)
     end
 
-    addSectionLabel("── SEA 3: KÉO CHỌN ĐẢO ──", Color3.fromRGB(255, 200, 80))
+    -- 4. Sea 3
+    addSectionLabel("── SEA 3 (" .. #Sea3Islands .. " đảo) ──", Color3.fromRGB(255, 200, 80))
     local sea3Names = {}
     for name, _ in pairs(Sea3Islands) do table.insert(sea3Names, name) end
     table.sort(sea3Names)
@@ -1955,12 +2021,14 @@ local function buildTPList()
         local cf = Sea3Islands[name]
         addTPItem("🏝️ " .. name, Color3.fromRGB(45, 45, 55), function()
             teleportCF(cf)
+            print("[NGPHU HUB TP] -> " .. name)
         end)
     end
 
+    -- 5. Workspace Islands folder
     local folder = Workspace:FindFirstChild(Config.IslandsFolder)
     if folder and #folder:GetChildren() > 0 then
-        addSectionLabel("── WORKSPACE ISLANDS ──", Color3.fromRGB(120, 255, 180))
+        addSectionLabel("── WORKSPACE ISLANDS (" .. #folder:GetChildren() .. ") ──", Color3.fromRGB(120, 255, 180))
         for _, island in ipairs(folder:GetChildren()) do
             if island:IsA("BasePart") or island:IsA("Model") then
                 addTPItem("🏝️ " .. island.Name, Color3.fromRGB(60, 60, 90), function()
@@ -1972,8 +2040,56 @@ local function buildTPList()
                         targetPos = cf.Position + Vector3.new(0, size.Y/2 + 6, 0)
                     end
                     teleportCF(CFrame.new(targetPos))
+                    print("[NGPHU HUB TP] -> " .. island.Name)
                 end)
             end
+        end
+    end
+
+    -- 6. 🔥 TỰ ĐỘNG QUÉT TẤT CẢ MODEL/BASEPART TRONG WORKSPACE (đảo chưa có trong list)
+    local autoFound = {}
+    for _, d in ipairs(Workspace:GetChildren()) do
+        if (d:IsA("Model") or d:IsA("BasePart"))
+        and not AllIslands[d.Name]
+        and d.Name ~= "Workspace"
+        and not d.Name:lower():find("character")
+        and not d.Name:lower():find("player")
+        and not d.Name:lower():find("camera")
+        and not d.Name:lower():find("baseplate")
+        and not d.Name:lower():find("spawn") then
+            -- Chỉ lấy model lớn (đảo)
+            local isBig = false
+            if d:IsA("Model") then
+                local ok, size = pcall(function()
+                    local cf, sz = d:GetBoundingBox()
+                    return sz
+                end)
+                if ok and size and (size.X > 50 or size.Z > 50) then
+                    isBig = true
+                end
+            elseif d:IsA("BasePart") and (d.Size.X > 50 or d.Size.Z > 50) then
+                isBig = true
+            end
+            if isBig then
+                table.insert(autoFound, d)
+            end
+        end
+    end
+
+    if #autoFound > 0 then
+        addSectionLabel("── AUTO-SCAN (" .. #autoFound .. ") ──", Color3.fromRGB(255, 100, 255))
+        for _, d in ipairs(autoFound) do
+            addTPItem("🌍 " .. d.Name, Color3.fromRGB(50, 70, 90), function()
+                local targetPos
+                if d:IsA("BasePart") then
+                    targetPos = d.Position + Vector3.new(0, d.Size.Y/2 + 6, 0)
+                else
+                    local cf, size = d:GetBoundingBox()
+                    targetPos = cf.Position + Vector3.new(0, size.Y/2 + 6, 0)
+                end
+                teleportCF(CFrame.new(targetPos))
+                print("[NGPHU HUB TP AUTO] -> " .. d.Name)
+            end)
         end
     end
 end
@@ -2051,7 +2167,8 @@ MinBtn.MouseButton1Click:Connect(function() Menu.Visible = false end)
 hookGuiButtons()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - ⚔️ MACRO: nút tím (tốc biến → Dark Blade Z/X → Võ X/Z/C)")
-print("   - 📷 LOCK: ấn = bật/tắt, vuốt = di chuyển")
-print("   - 🏝️ TP Đảo: menu cuộn, chọn từng đảo Sea 1")
+print("   - ⚔️ MACRO: phím R → Dark Blade Z/X → Võ X/Z/C (có click target)")
+print("   - 🎯 FOV CHUNG: 1 slider cho Aim/Cam/Macro")
+print("   - 📦 ESP tối ưu (cache body parts, giảm giật)")
+print("   - 🏝️ TP ALL ĐẢO: Sea 1/2/3 + Workspace + Auto-scan")
 print("   - 💾 Config tự lưu/load (" .. CFG_FILE .. ")")
