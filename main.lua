@@ -1,9 +1,15 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V16.2 - FULL FIXED
+    🛠️ NGPHU HUB V16.3 - FULL CODE (MOBILE FIXED)
     ========================================================
-    - Giữ nguyên toàn bộ UI (2200 dòng)
-    - Fix 5 lỗi runtime khiến không load được
+    - Sửa lỗi mất menu trên mobile (nút 🛠️ luôn nổi, kéo được)
+    - ESP Box khớp nhân vật: BoxScale = 0.5, LiftScale = 0.75
+    - Aimbot: Ấn chiêu -> Click người gần nhất (PvP)
+    - Macro Player: Phím R -> Dark Blade Z/X -> Võ X/Z/C
+    - Macro Quái/Boss: Toggle bật/tắt, tự tìm và đánh
+    - TP ALL ĐẢO: Sea 1/2/3 + Workspace + Auto-scan
+    - FOV dùng chung cho Aim/Cam/Macro
+    - No Cooldown vũ khí + trái
     ========================================================
 ]]
 
@@ -20,9 +26,10 @@ end)
 
 local LocalPlayer = Players.LocalPlayer
 local Camera      = Workspace.CurrentCamera
+local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
 local MenuGui
 
-local VERSION = "V16.2"
+local VERSION = "V16.3"
 local CFG_FILE = "NGPHU_HUB_V16.cfg"
 
 -- ========================================================
@@ -51,8 +58,9 @@ local Config = {
     RequirePvP       = true,
     AimLockDuration  = 0.35,
 
-    ESP_BoxScale   = 1.0,
-    ESP_LiftScale  = 1.5,
+    -- 🔥 FIX BOX KHỚP NHÂN VẬT
+    ESP_BoxScale   = 0.5,
+    ESP_LiftScale  = 0.75,
     ESP_DistanceShrink = true,
     ESP_DistanceRef    = 300,
     Camera_AimHeightRatio = 0.7,
@@ -181,7 +189,7 @@ ScreenGui.Name = "NGPHUHUB_Overlay"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+ScreenGui.Parent = PlayerGui
 
 local ESPContainer = Instance.new("Frame")
 ESPContainer.Size = UDim2.new(1, 0, 1, 0)
@@ -472,7 +480,7 @@ local function getIslandName(player)
 end
 
 -- ========================================================
--- ESP BOX (TỐI ƯU - FIX CACHE)
+-- ESP BOX (TỐI ƯU + FIX KÍCH THƯỚC 0.5 / 0.75)
 -- ========================================================
 local bodyCache = {}
 local bodyCacheTime = {}
@@ -591,6 +599,7 @@ local function projectBodyBox(char)
     local cx = (minX + maxX) / 2
     local cy = (minY + maxY) / 2
 
+    -- Scale box 0.5
     local newW = rawW * Config.ESP_BoxScale
     local newH = rawH * Config.ESP_BoxScale
     minX = cx - newW / 2
@@ -598,6 +607,7 @@ local function projectBodyBox(char)
     minY = cy - newH / 2
     maxY = cy + newH / 2
 
+    -- Lift 0.75
     local lift = rawH * Config.ESP_LiftScale
     minY = minY - lift
     maxY = maxY - lift
@@ -915,7 +925,7 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- AIMBOT LOGIC MỚI
+-- AIMBOT LOGIC (CLICK PLAYER GẦN NHẤT)
 -- ========================================================
 local aimLockTarget = nil
 local aimLockUntil  = 0
@@ -1054,7 +1064,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ========================================================
--- HOOK __namecall (FIX PCALL)
+-- HOOK __namecall
 -- ========================================================
 pcall(function()
     if not hookmetamethod then return end
@@ -1378,7 +1388,7 @@ local function runMacroCombo()
 end
 
 -- ========================================================
--- MACRO QUÁI/BOSS (TỐI ƯU - KHÔNG TREO)
+-- MACRO QUÁI/BOSS
 -- ========================================================
 local function findNearestMobOrBoss()
     local myRoot = getRoot(LocalPlayer)
@@ -1631,27 +1641,368 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- GUI MENU
+-- MENU UI HOÀN CHỈNH (FIX MẤT MENU TRÊN MOBILE)
 -- ========================================================
-MenuGui = Instance.new("ScreenGui")
-MenuGui.Name = "NGPHU_HUB_Menu_" .. VERSION
-MenuGui.ResetOnSpawn = false
-MenuGui.IgnoreGuiInset = false
-MenuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-MenuGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+pcall(function()
+    for _, name in ipairs({"NGPHU_HUB_Menu_V16","NGPHU_HUB_Menu_V16.1","NGPHU_HUB_Menu_V16.2","NGPHU_HUB_Menu_V16.3"}) do
+        local old = PlayerGui:FindFirstChild(name)
+        if old then old:Destroy() end
+    end
 
--- 🔽🔽🔽 PHẦN UI GIỮ NGUYÊN TỪ V16 - COPY TỪ DÒNG "local OpenBtn" ĐẾN "MinBtn.MouseButton1Click"
--- Mình không lặp lại ở đây để tránh quá dài, bạn copy đúng phần UI từ V16 và dán vào đây.
--- Phần UI cần có: OpenBtn, CamLockBtn, MacroBtn, Menu, Header, Title, MinBtn,
--- Scroll, Layout, addToggle, addButton, addSlider, các toggle/slider/button,
--- HintLbl, TPMenu, TPHeader, TPCloseBtn, TPScroll, TPLayout, addTPItem,
--- addSectionLabel, buildTPList, TPCloseBtn click, makeDrag, OpenBtn drag,
--- OpenBtn click, MinBtn click, hookGuiButtons().
--- 🔼🔼🔼
+    MenuGui = Instance.new("ScreenGui")
+    MenuGui.Name = "NGPHU_HUB_Menu_" .. VERSION
+    MenuGui.ResetOnSpawn = false
+    MenuGui.IgnoreGuiInset = true
+    MenuGui.DisplayOrder = 999999
+    MenuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    MenuGui.Parent = PlayerGui
 
-print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - 🎯 Aimbot: ấn chiêu → click player gần nhất (PvP)")
-print("   - ⚔️ Macro Player: phím R → Dark Blade Z/X → Võ X/Z/C")
-print("   - 👹 Macro Quái/Boss: toggle bật/tắt")
-print("   - 🎯 FOV CHUNG: 1 slider duy nhất")
-print("   - 🏝️ TP ALL ĐẢO: Sea 1/2/3 + Workspace + Auto-scan")
+    local OpenBtn = Instance.new("TextButton")
+    OpenBtn.Size = UDim2.new(0, 56, 0, 56)
+    OpenBtn.Position = UDim2.new(0, 16, 0, 100)
+    OpenBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+    OpenBtn.Text = "🛠️"
+    OpenBtn.TextColor3 = Color3.fromRGB(255, 70, 70)
+    OpenBtn.TextSize = 26
+    OpenBtn.Font = Enum.Font.GothamBold
+    OpenBtn.AutoButtonColor = false
+    OpenBtn.Active = true
+    OpenBtn.Parent = MenuGui
+    Instance.new("UICorner", OpenBtn).CornerRadius = UDim.new(1, 0)
+    local OpenStroke = Instance.new("UIStroke", OpenBtn)
+    OpenStroke.Color = Color3.fromRGB(255, 50, 50)
+    OpenStroke.Thickness = 2
+
+    local Menu = Instance.new("Frame")
+    Menu.Size = UDim2.new(0, 260, 0, 380)
+    Menu.Position = UDim2.new(0, 16, 0, 60)
+    Menu.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
+    Menu.BorderSizePixel = 0
+    Menu.Visible = false
+    Menu.Active = true
+    Menu.Parent = MenuGui
+    Instance.new("UICorner", Menu).CornerRadius = UDim.new(0, 12)
+    local MenuStroke = Instance.new("UIStroke", Menu)
+    MenuStroke.Color = Color3.fromRGB(255, 45, 45)
+    MenuStroke.Thickness = 1.5
+
+    local Header = Instance.new("Frame")
+    Header.Size = UDim2.new(1, 0, 0, 40)
+    Header.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+    Header.BorderSizePixel = 0
+    Header.Parent = Menu
+    Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 12)
+
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(1, -40, 1, 0)
+    Title.Position = UDim2.new(0, 12, 0, 0)
+    Title.BackgroundTransparency = 1
+    Title.Text = "NGPHU HUB " .. VERSION
+    Title.TextColor3 = Color3.fromRGB(255, 80, 80)
+    Title.TextSize = 14
+    Title.Font = Enum.Font.GothamBold
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.Parent = Header
+
+    local Close = Instance.new("TextButton")
+    Close.Size = UDim2.new(0, 30, 0, 30)
+    Close.Position = UDim2.new(1, -34, 0, 5)
+    Close.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+    Close.Text = "×"
+    Close.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Close.TextSize = 18
+    Close.Font = Enum.Font.GothamBold
+    Close.AutoButtonColor = false
+    Close.Parent = Header
+    Instance.new("UICorner", Close).CornerRadius = UDim.new(0, 6)
+    Close.MouseButton1Click:Connect(function() Menu.Visible = false end)
+
+    local Scroll = Instance.new("ScrollingFrame")
+    Scroll.Size = UDim2.new(1, -8, 1, -46)
+    Scroll.Position = UDim2.new(0, 4, 0, 42)
+    Scroll.BackgroundTransparency = 1
+    Scroll.BorderSizePixel = 0
+    Scroll.ScrollBarThickness = 4
+    Scroll.ScrollBarImageColor3 = Color3.fromRGB(255, 80, 80)
+    Scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    Scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    Scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+    Scroll.Parent = Menu
+
+    local Layout = Instance.new("UIListLayout")
+    Layout.Padding = UDim.new(0, 6)
+    Layout.SortOrder = Enum.SortOrder.LayoutOrder
+    Layout.Parent = Scroll
+
+    local function mkToggle(label, state, cb)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -8, 0, 36)
+        b.BackgroundColor3 = state and Color3.fromRGB(0,170,100) or Color3.fromRGB(60,60,70)
+        b.Text = label .. (state and " : BẬT" or " : TẮT")
+        b.TextColor3 = Color3.fromRGB(255,255,255)
+        b.TextSize = 12
+        b.Font = Enum.Font.GothamBold
+        b.AutoButtonColor = false
+        b.Parent = Scroll
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+        local s = state
+        b.MouseButton1Click:Connect(function()
+            s = not s
+            b.Text = label .. (s and " : BẬT" or " : TẮT")
+            b.BackgroundColor3 = s and Color3.fromRGB(0,170,100) or Color3.fromRGB(60,60,70)
+            if cb then cb(s) end
+            saveConfig()
+        end)
+    end
+
+    local function mkButton(label, color, cb)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -8, 0, 36)
+        b.BackgroundColor3 = color
+        b.Text = label
+        b.TextColor3 = Color3.fromRGB(255,255,255)
+        b.TextSize = 12
+        b.Font = Enum.Font.GothamBold
+        b.AutoButtonColor = false
+        b.Parent = Scroll
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+        b.MouseButton1Click:Connect(cb)
+    end
+
+    mkToggle("📦 ESP", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
+    mkToggle("🧊 Box", Config.BoxEnabled, function(v) Config.BoxEnabled = v end)
+    mkToggle("🦴 Skeleton", Config.SkeletonEnabled, function(v) Config.SkeletonEnabled = v end)
+    mkToggle("📏 Snapline", Config.LineEnabled, function(v) Config.LineEnabled = v end)
+    mkToggle("⭕ FOV Circle", Config.ShowFOVCircle, function(v) Config.ShowFOVCircle = v end)
+    mkToggle("🎯 Silent Aim", Config.SilentAimEnabled, function(v) Config.SilentAimEnabled = v end)
+    mkToggle("🛡️ Yêu cầu PvP", Config.RequirePvP, function(v) Config.RequirePvP = v end)
+    mkToggle("📷 Camera Lock", Config.CameraLockEnabled, function(v) Config.CameraLockEnabled = v end)
+    mkToggle("⚡ No Cooldown", Config.NoCooldownEnabled, function(v)
+        Config.NoCooldownEnabled = v
+        if v then hookAllTools() else clearNoCooldown() end
+    end)
+    mkToggle("⚔️ Macro Player", Config.MacroEnabled, function(v) Config.MacroEnabled = v end)
+    mkToggle("👹 Macro Quái/Boss", Config.MacroMobEnabled, function(v) Config.MacroMobEnabled = v end)
+
+    mkButton("⚡ BẮN SILENT AIM", Color3.fromRGB(255,140,0), function()
+        silentAimFire()
+    end)
+    mkButton("⚔️ MACRO PLAYER", Color3.fromRGB(180,60,200), function()
+        runMacroCombo()
+    end)
+    mkButton("👹 MACRO QUÁI/BOSS", Color3.fromRGB(200,80,80), function()
+        runMacroMobCombo()
+    end)
+    mkButton("🏝️ TELEPORT ALL ĐẢO", Color3.fromRGB(70,120,200), function()
+        if TPMenu then TPMenu.Visible = not TPMenu.Visible; if TPMenu.Visible and buildTPList then buildTPList() end end
+    end)
+    mkButton("💾 LƯU CONFIG", Color3.fromRGB(0,130,170), function()
+        saveConfig()
+        print("[NGPHU HUB] Đã lưu config")
+    end)
+
+    -- TP Sub-menu
+    local TPMenu = Instance.new("Frame")
+    TPMenu.Size = UDim2.new(0, 260, 0, 500)
+    TPMenu.Position = UDim2.new(0, 286, 0, 60)
+    TPMenu.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
+    TPMenu.BorderSizePixel = 0
+    TPMenu.Visible = false
+    TPMenu.Active = true
+    TPMenu.Parent = MenuGui
+    Instance.new("UICorner", TPMenu).CornerRadius = UDim.new(0, 12)
+    local TPStroke = Instance.new("UIStroke", TPMenu)
+    TPStroke.Color = Color3.fromRGB(70, 120, 200)
+    TPStroke.Thickness = 1.5
+
+    local TPHeader = Instance.new("TextLabel")
+    TPHeader.Size = UDim2.new(1, 0, 0, 36)
+    TPHeader.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+    TPHeader.BorderSizePixel = 0
+    TPHeader.Text = "🏝️ ALL ĐẢO"
+    TPHeader.TextColor3 = Color3.fromRGB(70, 160, 255)
+    TPHeader.TextSize = 13
+    TPHeader.Font = Enum.Font.GothamBold
+    TPHeader.Parent = TPMenu
+    Instance.new("UICorner", TPHeader).CornerRadius = UDim.new(0, 12)
+
+    local TPCloseBtn = Instance.new("TextButton")
+    TPCloseBtn.Size = UDim2.new(0, 28, 0, 28)
+    TPCloseBtn.Position = UDim2.new(1, -34, 0, 4)
+    TPCloseBtn.BackgroundColor3 = Color3.fromRGB(180, 60, 60)
+    TPCloseBtn.Text = "×"
+    TPCloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TPCloseBtn.TextSize = 16
+    TPCloseBtn.Font = Enum.Font.GothamBold
+    TPCloseBtn.AutoButtonColor = false
+    TPCloseBtn.Parent = TPMenu
+    Instance.new("UICorner", TPCloseBtn).CornerRadius = UDim.new(0, 6)
+    TPCloseBtn.MouseButton1Click:Connect(function() TPMenu.Visible = false end)
+
+    local TPScroll = Instance.new("ScrollingFrame")
+    TPScroll.Size = UDim2.new(1, -8, 1, -44)
+    TPScroll.Position = UDim2.new(0, 4, 0, 40)
+    TPScroll.BackgroundTransparency = 1
+    TPScroll.BorderSizePixel = 0
+    TPScroll.ScrollBarThickness = 4
+    TPScroll.ScrollBarImageColor3 = Color3.fromRGB(70, 160, 255)
+    TPScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    TPScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    TPScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+    TPScroll.Parent = TPMenu
+
+    local TPLayout = Instance.new("UIListLayout")
+    TPLayout.Padding = UDim.new(0, 4)
+    TPLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    TPLayout.Parent = TPScroll
+
+    local function addTPItem(text, color, callback)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -8, 0, 28)
+        btn.BackgroundColor3 = color
+        btn.Text = text
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.TextSize = 12
+        btn.Font = Enum.Font.Gotham
+        btn.AutoButtonColor = false
+        btn.Parent = TPScroll
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        btn.MouseButton1Click:Connect(callback)
+    end
+
+    local function addSectionLabel(text, color)
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -8, 0, 22)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = text
+        lbl.TextColor3 = color or Color3.fromRGB(255, 200, 80)
+        lbl.TextSize = 11
+        lbl.Font = Enum.Font.GothamBold
+        lbl.Parent = TPScroll
+    end
+
+    function buildTPList()
+        for _, c in ipairs(TPScroll:GetChildren()) do
+            if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
+        end
+
+        addSectionLabel("── ĐI SEA NHANH ──", Color3.fromRGB(120, 255, 180))
+        for label, remote in pairs(SeaRemotes) do
+            addTPItem(label, Color3.fromRGB(0, 130, 170), function() invokeSea(remote) end)
+        end
+
+        addSectionLabel("── SEA 1 (" .. #Sea1Islands .. " đảo) ──", Color3.fromRGB(255, 200, 80))
+        local sea1Names = {}
+        for name, _ in pairs(Sea1Islands) do table.insert(sea1Names, name) end
+        table.sort(sea1Names)
+        for _, name in ipairs(sea1Names) do
+            local cf = Sea1Islands[name]
+            addTPItem("🏝️ " .. name, Color3.fromRGB(45, 45, 55), function()
+                teleportCF(cf)
+                print("[NGPHU HUB TP] -> " .. name)
+            end)
+        end
+
+        addSectionLabel("── SEA 2 (" .. #Sea2Islands .. " đảo) ──", Color3.fromRGB(255, 200, 80))
+        local sea2Names = {}
+        for name, _ in pairs(Sea2Islands) do table.insert(sea2Names, name) end
+        table.sort(sea2Names)
+        for _, name in ipairs(sea2Names) do
+            local cf = Sea2Islands[name]
+            addTPItem("🏝️ " .. name, Color3.fromRGB(45, 45, 55), function()
+                teleportCF(cf)
+                print("[NGPHU HUB TP] -> " .. name)
+            end)
+        end
+
+        addSectionLabel("── SEA 3 (" .. #Sea3Islands .. " đảo) ──", Color3.fromRGB(255, 200, 80))
+        local sea3Names = {}
+        for name, _ in pairs(Sea3Islands) do table.insert(sea3Names, name) end
+        table.sort(sea3Names)
+        for _, name in ipairs(sea3Names) do
+            local cf = Sea3Islands[name]
+            addTPItem("🏝️ " .. name, Color3.fromRGB(45, 45, 55), function()
+                teleportCF(cf)
+                print("[NGPHU HUB TP] -> " .. name)
+            end)
+        end
+
+        local folder = Workspace:FindFirstChild(Config.IslandsFolder)
+        if folder and #folder:GetChildren() > 0 then
+            addSectionLabel("── WORKSPACE ISLANDS ──", Color3.fromRGB(120, 255, 180))
+            for _, island in ipairs(folder:GetChildren()) do
+                if island:IsA("BasePart") or island:IsA("Model") then
+                    addTPItem("🏝️ " .. island.Name, Color3.fromRGB(60, 60, 90), function()
+                        local targetPos
+                        if island:IsA("BasePart") then
+                            targetPos = island.Position + Vector3.new(0, island.Size.Y/2 + 6, 0)
+                        else
+                            local cf, size = island:GetBoundingBox()
+                            targetPos = cf.Position + Vector3.new(0, size.Y/2 + 6, 0)
+                        end
+                        teleportCF(CFrame.new(targetPos))
+                    end)
+                end
+            end
+        end
+    end
+
+    -- Kéo thả nút 🛠️
+    local dragBtn, startPosB, startTargetB = false, nil, nil
+    OpenBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragBtn = true; startPosB = input.Position; startTargetB = OpenBtn.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragBtn and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - startPosB
+            OpenBtn.Position = UDim2.new(startTargetB.X.Scale, startTargetB.X.Offset + d.X,
+                startTargetB.Y.Scale, startTargetB.Y.Offset + d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then dragBtn = false end
+    end)
+
+    local openStart = nil
+    OpenBtn.MouseButton1Down:Connect(function() openStart = OpenBtn.Position end)
+    OpenBtn.MouseButton1Click:Connect(function()
+        if openStart then
+            local moved = math.abs(OpenBtn.Position.X.Offset - openStart.X.Offset) > 12
+                or math.abs(OpenBtn.Position.Y.Offset - openStart.Y.Offset) > 12
+            if not moved then
+                Menu.Visible = not Menu.Visible
+            end
+            openStart = nil
+        end
+    end)
+
+    -- Kéo thả menu
+    local draggingMenu, dragStart, menuStart = false, nil, nil
+    Header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            draggingMenu = true; dragStart = input.Position; menuStart = Menu.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if draggingMenu and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - dragStart
+            Menu.Position = UDim2.new(menuStart.X.Scale, menuStart.X.Offset + d.X,
+                menuStart.Y.Scale, menuStart.Y.Offset + d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then draggingMenu = false end
+    end)
+
+    hookGuiButtons()
+
+    print("✅ NGPHU HUB " .. VERSION .. " đã load! Bấm 🛠️ để mở menu.")
+end)
