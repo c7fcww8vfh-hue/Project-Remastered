@@ -1,12 +1,20 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V25.1 - HOVER FARM + WEAPON SELECT MENU
+    🛠️ NGPHU HUB V25.2 - FULL CODE (KAITUN QUEST LOGIC)
     ========================================================
-    - Farm Max Level: bay trên đầu quái đúng tầm M1
-    - Mục Set Vũ Khí Farm: list menu 3 lựa chọn
-      Kiếm / Melee / Fruit
-    - Tự equip vũ khí đã chọn khi farm
-    - Hitbox to 12x12x12 giúp M1 dính chắc
+    - Quest Logic chuẩn Blox Fruits:
+      Check Main.Quest -> AbandonQuest nếu sai quái ->
+      TP Quest Giver -> StartQuest(questName, questNo)
+    - Bảng Quest đúng tên: BanditQuest1, JungleQuest, PirateQuest...
+    - Farm Max Lv: bay trên đầu quái vừa tầm M1 + Hitbox to
+    - Set Vũ Khí Farm: popup Kiếm / Melee / Fruit
+    - Lv 750 vẫn farm Galley Pirate Lv 650 ở Đài Phun Nước
+    - Fast Attack chỉ chạy khi Farm bật, tắt theo
+    - Auto Rương (TP + nhảy), Auto Boss, Auto Stats, Anti AFK, Shop
+    - Magic Elf: Reroll Tộc / X2 EXP / Random Candy
+    - Random Fruit Full Choice chuẩn Blox Fruits
+    - Camera Lock bật/tắt, chỉ aim trong FOV, ESP All
+    - Đã xoá Auto Haki phím J tự động
     ========================================================
 ]]
 
@@ -38,7 +46,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V25.1"
+local VERSION = "V25.2"
 local CFG_FILE = "NGPHU_HUB_V25.cfg"
 
 -- ========================================================
@@ -67,18 +75,15 @@ local Config = {
     CandyMinLevel     = 5,
     CandyMaxLevel     = 200,
     AutoEquipWeapon   = true,
-    WeaponType        = "Sword",  -- "Sword" | "Melee" | "Fruit"
+    WeaponType        = "Sword",
     M1Reach           = 6.0,
     HoverOffset       = 4.5,
 
-    -- FARM CANDY EXTRAS
+    -- FARM EXTRAS
     BuyRaceReroll     = false,
     BuyX2Exp          = false,
     AutoRandomCandy   = false,
     AutoRandomFruit   = false,
-
-    -- AUTO HAKI (thủ công)
-    AutoHaki          = false,
 
     -- AUTO CHEST / BOSS
     AutoChest         = false,
@@ -126,23 +131,45 @@ local function saveConfig()
 end
 
 -- ========================================================
--- SEA 1 + QUEST TABLE
+-- SEA 1 + BẢNG QUEST CHUẨN BLOX FRUITS
 -- ========================================================
 local Sea1Islands = {
-    { idx = 1,  name = "Đảo Khởi Đầu",        minLv = 5,   maxLv = 5,   quest = "Bandit",             questLv = 0,   fallback = Vector3.new(979.8, 16.5, 1429.0),  heightOffset = 5  },
-    { idx = 2,  name = "Rừng Rậm (Jungle)",   minLv = 14,  maxLv = 25,  quest = "Monkey",             questLv = 0,   fallback = Vector3.new(-1612.8, 36.9, 149.1),  heightOffset = 5  },
-    { idx = 3,  name = "Làng Hải Tặc",        minLv = 35,  maxLv = 100, quest = "Pirate",             questLv = 30,  fallback = Vector3.new(-1181.3, 4.8, 3803.5),  heightOffset = 5  },
-    { idx = 4,  name = "Sa Mạc (Desert)",     minLv = 60,  maxLv = 75,  quest = "Desert Bandit",      questLv = 55,  fallback = Vector3.new(-1404.4, 45.5, 4775.5), heightOffset = 5  },
-    { idx = 5,  name = "Làng Băng (Frozen)",  minLv = 90,  maxLv = 110, quest = "Snow Bandit",        questLv = 85,  fallback = Vector3.new(1154.7, 76.2, -1319.9), heightOffset = 5  },
-    { idx = 6,  name = "Pháo Đài Hải Quân",   minLv = 120, maxLv = 130, quest = "Chief Petty Officer",questLv = 115, fallback = Vector3.new(-5041.9, 47.2, -8076.6),heightOffset = 5  },
-    { idx = 7,  name = "Đảo Trời (Skylands)", minLv = 150, maxLv = 175, quest = "Sky Bandit",         questLv = 145, fallback = Vector3.new(-4619.5, 199.1, -1941.2),heightOffset = 15 },
-    { idx = 8,  name = "Đấu Trường (Colosseum)", minLv = 250, maxLv = 275, quest = "Toga Warrior",   questLv = 245, fallback = Vector3.new(-1417.4, 212.4, -2885.3), heightOffset = 5 },
-    { idx = 9,  name = "Làng Dung Nham",      minLv = 300, maxLv = 350, quest = "Military Soldier",   questLv = 295, fallback = Vector3.new(-5215.6, 33.2, -4473.8), heightOffset = 5 },
-    { idx = 10, name = "Thành Phố Dưới Biển", minLv = 375, maxLv = 425, quest = "Fishman Warrior",    questLv = 370, fallback = Vector3.new(6098.2, -1439.5, -1682.5), heightOffset = 15 },
-    { idx = 11, name = "Đảo Trời Trên Cao",   minLv = 450, maxLv = 575, quest = "God's Guard",        questLv = 445, fallback = Vector3.new(-4619.5, 400.0, -1941.2), heightOffset = 35 },
-    { idx = 12, name = "Thành Phố Đài Phun Nước", minLv = 625, maxLv = 675, quest = "Galley Pirate", questLv = 620, fallback = Vector3.new(5242.0, 35.2, 4045.3), heightOffset = 5 },
-    { idx = 13, name = "Thị Trấn Giữa",       minLv = 0,   maxLv = 0,   quest = nil,                  questLv = 0,   fallback = Vector3.new(-690.3, 15.1, 1582.2), heightOffset = 10 },
-    { idx = 14, name = "Kho Đồ (Tự Mở)",      minLv = 0,   maxLv = 0,   quest = nil,                  questLv = 0,   fallback = Vector3.new(-675.0, 20.0, 1650.0), heightOffset = 5  },
+    { idx = 1,  name = "Đảo Khởi Đầu",        minLv = 5,   maxLv = 9,   quest = "BanditQuest1",   questNo = 1, fallback = Vector3.new(979.8, 16.5, 1429.0),  heightOffset = 5  },
+    { idx = 2,  name = "Rừng Rậm (Jungle)",   minLv = 14,  maxLv = 39,  quest = "JungleQuest",    questNo = 1, fallback = Vector3.new(-1612.8, 36.9, 149.1),  heightOffset = 5  },
+    { idx = 3,  name = "Làng Hải Tặc",        minLv = 40,  maxLv = 59,  quest = "PirateQuest",    questNo = 1, fallback = Vector3.new(-1181.3, 4.8, 3803.5),  heightOffset = 5  },
+    { idx = 4,  name = "Sa Mạc (Desert)",     minLv = 60,  maxLv = 89,  quest = "DesertQuest",    questNo = 1, fallback = Vector3.new(-1404.4, 45.5, 4775.5), heightOffset = 5  },
+    { idx = 5,  name = "Làng Băng (Frozen)",  minLv = 90,  maxLv = 119, quest = "SnowQuest",      questNo = 1, fallback = Vector3.new(1154.7, 76.2, -1319.9), heightOffset = 5  },
+    { idx = 6,  name = "Pháo Đài Hải Quân",   minLv = 120, maxLv = 149, quest = "MarineQuest",    questNo = 1, fallback = Vector3.new(-5041.9, 47.2, -8076.6),heightOffset = 5  },
+    { idx = 7,  name = "Đảo Trời (Skylands)", minLv = 150, maxLv = 189, quest = "SkyQuest",       questNo = 1, fallback = Vector3.new(-4619.5, 199.1, -1941.2),heightOffset = 15 },
+    { idx = 8,  name = "Đấu Trường (Colosseum)", minLv = 250, maxLv = 299, quest = "ColosseumQuest", questNo = 1, fallback = Vector3.new(-1417.4, 212.4, -2885.3), heightOffset = 5 },
+    { idx = 9,  name = "Làng Dung Nham",      minLv = 300, maxLv = 374, quest = "MagmaQuest",     questNo = 1, fallback = Vector3.new(-5215.6, 33.2, -4473.8), heightOffset = 5 },
+    { idx = 10, name = "Thành Phố Dưới Biển", minLv = 375, maxLv = 449, quest = "FishmanQuest",   questNo = 1, fallback = Vector3.new(6098.2, -1439.5, -1682.5), heightOffset = 15 },
+    { idx = 11, name = "Đảo Trời Trên Cao",   minLv = 450, maxLv = 624, quest = "SkyQuest",       questNo = 2, fallback = Vector3.new(-4619.5, 400.0, -1941.2), heightOffset = 35 },
+    { idx = 12, name = "Thành Phố Đài Phun Nước", minLv = 625, maxLv = 750, quest = "FountainQuest", questNo = 1, fallback = Vector3.new(5242.0, 35.2, 4045.3), heightOffset = 5 },
+    { idx = 13, name = "Thị Trấn Giữa",       minLv = 0,   maxLv = 0,   quest = nil,              questNo = 0, fallback = Vector3.new(-690.3, 15.1, 1582.2), heightOffset = 10 },
+    { idx = 14, name = "Kho Đồ (Tự Mở)",      minLv = 0,   maxLv = 0,   quest = nil,              questNo = 0, fallback = Vector3.new(-675.0, 20.0, 1650.0), heightOffset = 5  },
+}
+
+-- Bảng Quest theo Level (chuẩn Kaitun/Blox Fruits)
+local QuestByLevel = {
+    { maxLv = 9,   enemy = "Bandit",              quest = "BanditQuest1",   no = 1 },
+    { maxLv = 19,  enemy = "Monkey",              quest = "JungleQuest",    no = 1 },
+    { maxLv = 39,  enemy = "Gorilla",             quest = "JungleQuest",    no = 2 },
+    { maxLv = 59,  enemy = "Pirate",              quest = "PirateQuest",    no = 1 },
+    { maxLv = 74,  enemy = "Desert Bandit",       quest = "DesertQuest",    no = 1 },
+    { maxLv = 89,  enemy = "Desert Officer",      quest = "DesertQuest",    no = 2 },
+    { maxLv = 109, enemy = "Snow Bandit",         quest = "SnowQuest",      no = 1 },
+    { maxLv = 119, enemy = "Snowman",             quest = "SnowQuest",      no = 2 },
+    { maxLv = 129, enemy = "Chief Petty Officer", quest = "MarineQuest",    no = 1 },
+    { maxLv = 149, enemy = "Vice Admiral",        quest = "MarineQuest",    no = 2 },
+    { maxLv = 174, enemy = "Sky Bandit",          quest = "SkyQuest",       no = 1 },
+    { maxLv = 189, enemy = "Dark Master",         quest = "SkyQuest",       no = 2 },
+    { maxLv = 249, enemy = "Toga Warrior",        quest = "ColosseumQuest", no = 1 },
+    { maxLv = 299, enemy = "Military Soldier",    quest = "MagmaQuest",     no = 1 },
+    { maxLv = 374, enemy = "Fishman Warrior",     quest = "FishmanQuest",   no = 1 },
+    { maxLv = 474, enemy = "God's Guard",         quest = "SkyQuest",       no = 1 },
+    { maxLv = 624, enemy = "Shanda",              quest = "SkyQuest",       no = 2 },
+    { maxLv = 750, enemy = "Galley Pirate",       quest = "FountainQuest",  no = 1 },
 }
 
 local AllIslands = {}
@@ -1253,7 +1280,7 @@ local function performAttack()
 end
 
 -- ========================================================
--- QUEST GIVER NPC LOGIC
+-- QUEST GIVER NPC LOGIC + KAITUN QUEST SYSTEM
 -- ========================================================
 local function isQuestGiverNPC(model)
     local name = string.lower(model.Name)
@@ -1272,7 +1299,7 @@ local function isQuestGiverNPC(model)
     return hasLevelReq and hasDefeat
 end
 
-local function findQuestGiverNPC(islandInfo)
+local function findQuestGiverNPC(questInfo)
     local containers = {}
     for _, name in ipairs({"NPCs", "Quests", "Quest", "Interactables"}) do
         local f = Workspace:FindFirstChild(name)
@@ -1286,7 +1313,7 @@ local function findQuestGiverNPC(islandInfo)
             if obj:FindFirstChildOfClass("Humanoid") and isQuestGiverNPC(obj) then
                 local pos = getNPCPos(obj)
                 if pos then
-                    local dIsland = (pos - islandInfo.fallback).Magnitude
+                    local dIsland = (pos - questInfo.fallback).Magnitude
                     if dIsland < 400 and dIsland < bestDist then
                         bestNPC, bestDist = obj, dIsland
                     end
@@ -1297,21 +1324,26 @@ local function findQuestGiverNPC(islandInfo)
     return bestNPC
 end
 
-local function startQuestBloxFruits(islandInfo)
-    local questName = islandInfo.quest
-    local questLv = islandInfo.questLv or 0
-    if not questName then return false end
+local function startQuestBloxFruits(questName, questNo)
     local ok = pcall(function()
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
         local commF = remotes and remotes:FindFirstChild("CommF_")
         if commF then
-            commF:InvokeServer("AbandonQuest")
-            task.wait(0.2)
-            commF:InvokeServer("StartQuest", questName, questLv)
+            commF:InvokeServer("StartQuest", questName, questNo or 1)
             return true
         end
     end)
     return ok
+end
+
+local function abandonQuestBloxFruits()
+    pcall(function()
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local commF = remotes and remotes:FindFirstChild("CommF_")
+        if commF then
+            commF:InvokeServer("AbandonQuest")
+        end
+    end)
 end
 
 local function clickAcceptQuestButton()
@@ -1638,81 +1670,152 @@ local function findNPCAnywhere(minLv, maxLv)
     return best
 end
 
+-- ========================================================
+-- KAITUN QUEST LOGIC (CHUẨN BLOX FRUITS)
+-- ========================================================
+local function getQuestForLevel(playerLv)
+    for _, q in ipairs(QuestByLevel) do
+        if playerLv <= q.maxLv then
+            return q
+        end
+    end
+    return nil
+end
+
+local function getIslandForQuest(quest)
+    for _, isl in ipairs(Sea1Islands) do
+        if isl.quest == quest.quest and isl.questNo == quest.no then
+            return isl
+        end
+    end
+    return nil
+end
+
+local function isQuestActiveFor(enemyName)
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    local main = pg and pg:FindFirstChild("Main")
+    local questGui = main and main:FindFirstChild("Quest")
+    if not questGui or not questGui.Visible then return false end
+
+    local container = questGui:FindFirstChild("Container")
+    if container then
+        local qt = container:FindFirstChild("QuestTitle")
+        if qt then
+            local title = qt:FindFirstChild("Title")
+            if title then
+                local txt = string.lower(tostring(title.Text or ""))
+                if txt:find(string.lower(enemyName)) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
 local function updateAutoFarmMaxLevel()
     local now = os.clock()
-    if now - questLastAction < 1.5 then return end
+    if now - questLastAction < 1.0 then return end
     questLastAction = now
 
     local playerLv = getLevel(LocalPlayer)
-    local targetIsland = nil
-    if playerLv >= 750 then
-        for _, isl in ipairs(Sea1Islands) do
-            if isl.idx == 12 then
-                targetIsland = isl
-                break
-            end
-        end
-    else
-        for _, isl in ipairs(Sea1Islands) do
-            if isl.minLv > 0 and playerLv + 25 >= isl.minLv then
-                targetIsland = isl
-            end
-        end
-    end
-    if not targetIsland then return end
+    local root = getRoot(LocalPlayer)
+    if not root then return end
 
-    if questCurrentIsland ~= targetIsland.idx then
-        questCurrentIsland = targetIsland.idx
-        questPhase = "toQuest"
-        print("[Auto Farm Max Level] Chuyển đảo -> " .. targetIsland.name)
+    -- Lấy quest phù hợp level
+    local quest = getQuestForLevel(playerLv)
+    if not quest then return end
+
+    local isl = getIslandForQuest(quest)
+    if not isl then return end
+
+    -- Kiểm tra quest hiện tại
+    local active = isQuestActiveFor(quest.enemy)
+
+    -- Nếu đang có quest nhưng SAI quái -> Abandon
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    local main = pg and pg:FindFirstChild("Main")
+    local questGui = main and main:FindFirstChild("Quest")
+    if questGui and questGui.Visible and not active then
+        abandonQuestBloxFruits()
+        task.wait(0.3)
+        return
     end
 
-    if questPhase == "toQuest" then
-        local qNPC = findQuestGiverNPC(targetIsland)
+    -- Nếu CHƯA có quest đúng -> TP tới Quest Giver -> StartQuest
+    if not active then
+        local qNPC = findQuestGiverNPC(isl)
         if qNPC then
             local pos = getNPCPos(qNPC)
             if pos then
-                teleportToPosition(pos + Vector3.new(0, 5, 0))
-                print("[Quest] TP -> " .. qNPC.Name .. " (Lv." .. playerLv .. ")")
-                questPhase = "accept"
-                questLastAccept = now
+                local dist = (pos - root.Position).Magnitude
+                if dist > 6 then
+                    teleportToPosition(pos + Vector3.new(0, 5, 0))
+                    return
+                end
+                -- Đã tới sát Quest Giver -> StartQuest
+                if now - questLastAccept > 1.5 then
+                    questLastAccept = now
+                    startQuestBloxFruits(quest.quest, quest.no)
+                    clickAcceptQuestButton()
+                    print(string.format("[Quest] StartQuest %s (No.%d) - Enemy: %s", quest.quest, quest.no, quest.enemy))
+                end
             end
         else
-            smartTeleportToIsland(targetIsland)
-            questPhase = "accept"
-            questLastAccept = now
+            smartTeleportToIsland(isl)
+            return
         end
         return
     end
 
-    if questPhase == "accept" then
-        if now - questLastAccept > 1 then
-            startQuestBloxFruits(targetIsland)
-            clickAcceptQuestButton()
-            local qNPC = findQuestGiverNPC(targetIsland)
-            if qNPC and VirtualInputManager then
-                local pos = getNPCPos(qNPC)
-                if pos then
-                    local sp = Camera:WorldToViewportPoint(pos)
-                    if sp.Z > 0 then
-                        pcall(function()
-                            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
-                            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
-                        end)
+    -- Đã có quest đúng -> Farm quái có tên khớp quest
+    if not farmTarget or not farmTarget.model
+    or not farmTarget.model.Parent
+    or not farmTarget.model:FindFirstChildOfClass("Humanoid")
+    or farmTarget.model:FindFirstChildOfClass("Humanoid").Health <= 0
+    or not string.find(string.lower(farmTarget.model.Name), string.lower(quest.enemy)) then
+
+        farmTarget = nil
+        -- Tìm quái có tên khớp quest.enemy
+        local containers = {}
+        for _, name in ipairs({"NPCs", "Enemies", "Mobs", "Monsters"}) do
+            local f = Workspace:FindFirstChild(name)
+            if f then table.insert(containers, f) end
+        end
+        if #containers == 0 then table.insert(containers, Workspace) end
+
+        local best, bestDist = nil, math.huge
+        for _, container in ipairs(containers) do
+            for _, obj in ipairs(container:GetChildren()) do
+                local hum = obj:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then
+                    if string.find(string.lower(obj.Name), string.lower(quest.enemy)) then
+                        local pos = getNPCPos(obj)
+                        if pos then
+                            local d = (pos - root.Position).Magnitude
+                            if d < bestDist then
+                                best, bestDist = obj, d
+                            end
+                        end
                     end
                 end
             end
-            print("[Quest] Đã nhận nhiệm vụ tại " .. targetIsland.name .. " (" .. tostring(targetIsland.quest) .. ")")
-            questPhase = "farming"
-            questLastAccept = now
         end
-        return
-    end
 
-    if questPhase == "farming" then
-        local list = scanFarmNPCsNearMe(300, targetIsland.minLv, targetIsland.maxLv)
-        if #list == 0 then
-            questPhase = "toQuest"
+        if best then
+            local pos = getNPCPos(best)
+            if pos then
+                farmTarget = {
+                    model = best,
+                    pos = pos,
+                    level = getNPCLevel(best) or playerLv,
+                    dist = 0,
+                }
+                print("[Quest] Tìm thấy quái: " .. best.Name)
+            end
+        else
+            -- Không tìm thấy quái -> TP đảo
+            smartTeleportToIsland(isl)
         end
     end
 end
@@ -1914,6 +2017,11 @@ task.spawn(function()
             equipWeaponOfType(Config.WeaponType)
         end
 
+        -- Auto Farm Max Level dùng Kaitun Quest Logic
+        if Config.AutoFarmMaxLv then
+            updateAutoFarmMaxLevel()
+        end
+
         local minLv = Config.CandyMinLevel
         local maxLv = Config.CandyMaxLevel
         if Config.AutoFarmMaxLv then
@@ -1947,9 +2055,7 @@ task.spawn(function()
                         farmTarget = { model = anywhere, pos = pos, level = lvl, dist = 0 }
                     end
                 else
-                    if Config.AutoFarmMaxLv then
-                        updateAutoFarmMaxLevel()
-                    else
+                    if not Config.AutoFarmMaxLv then
                         if now - farmLastIslandChange > 1.5 then
                             farmLastIslandChange = now
                             farmIslandIdx = farmIslandIdx + 1
@@ -2001,7 +2107,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- UI V25.1 + POPUP WEAPON SELECT
+-- UI V25.2 + POPUP WEAPON SELECT
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2409,9 +2515,6 @@ local function createWelcomeBanner(parent)
     return banner
 end
 
--- ========================================================
--- POPUP WEAPON SELECT MENU
--- ========================================================
 local function createWeaponPopup(parent, title, options, onSelect)
     local popup = Instance.new("Frame")
     popup.Name = "WeaponPopup"
@@ -2854,8 +2957,8 @@ local function buildUI()
         Config.AutoRandomFruit = v
     end)
 
-    createSectionHeader(FarmPage, "⚡", "Farm - Max Level (Quest Logic chuẩn Blox Fruits)")
-    createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "TP Quest NPC -> StartQuest -> bay trên quái -> lặp", Config.AutoFarmMaxLv, function(v)
+    createSectionHeader(FarmPage, "⚡", "Farm - Max Level (KAITUN QUEST LOGIC)")
+    createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "CheckQuest -> AbandonQuest -> StartQuest -> Farm", Config.AutoFarmMaxLv, function(v)
         Config.AutoFarmMaxLv = v
         if v then
             questPhase = "idle"
@@ -3057,10 +3160,11 @@ local function buildUI()
     infoLbl.Text = string.format(
         "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
         "• Farm Max Lv: bay trên đầu quái vừa tầm M1\n" ..
+        "• Kaitun Quest Logic: CheckQuest -> StartQuest chuẩn\n" ..
         "• Mục Set Vũ Khí: Kiếm / Melee / Fruit\n" ..
-        "• Tự equip vũ khí đã chọn khi farm\n" ..
         "• Hitbox to 12x12x12 giúp M1 dính chắc\n" ..
-        "• Quest Logic chuẩn Blox Fruits\n" ..
+        "• Lv 750 vẫn farm Galley Pirate Lv 650\n" ..
+        "• Đã xoá Auto Haki phím J tự động\n" ..
         "• M1 ẩn chuột góc trái tràn mép (x=6, y=50%%)",
         VERSION
     )
@@ -3137,7 +3241,9 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Farm Max Lv: bay trên đầu quái đúng tầm M1")
-print("   - Mục Set Vũ Khí Farm: Kiếm / Melee / Fruit (list menu)")
-print("   - Tự equip vũ khí đã chọn khi farm")
+print("   - Kaitun Quest Logic: CheckQuest -> AbandonQuest -> StartQuest")
+print("   - Bảng Quest chuẩn: BanditQuest1, JungleQuest, PirateQuest...")
+print("   - Farm Max Lv: bay trên đầu quái vừa tầm M1")
+print("   - Mục Set Vũ Khí Farm: Kiếm / Melee / Fruit (popup list)")
 print("   - Hitbox to 12x12x12 giúp M1 dính chắc")
+print("   - Đã xoá Auto Haki phím J tự động")
