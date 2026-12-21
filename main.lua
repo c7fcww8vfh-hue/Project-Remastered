@@ -1,9 +1,10 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V22.9 - CAMERA LOCK RANGE = NỬA ĐẢO
+    🛠️ NGPHU HUB V23.0 - CAMERA LOCK RANGE + RIGHT-HALF RELEASE
     ========================================================
-    - Thêm giới hạn khoảng cách Camera Lock = ~1/2 hòn đảo (~800 studs)
-    - Vẫn giữ FOV check, chỉ aim trong vòng
+    - Camera Lock chỉ nhả khi chạm/xoay ở NỬA BÊN PHẢI màn hình
+    - Nửa trái màn hình (joystick di chuyển) KHÔNG nhả aim
+    - Vẫn giữ FOV check, tầm ~1/2 hòn đảo, Auto Farm Candy
     ========================================================
 ]]
 
@@ -35,7 +36,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V22.9"
+local VERSION = "V23.0"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -229,12 +230,12 @@ local function updateFOVCircle()
 end
 
 -- ========================================================
--- THEO DÕI CHẠM + XOAY MÀN HÌNH
+-- THEO DÕI CHẠM + XOAY MÀN HÌNH (CHỈ NỬA PHẢI)
 -- ========================================================
 local MenuGui
-local screenHeld = false
-local screenRotating = false
-local activeTouches = 0
+local screenHeldRight = false     -- chỉ true khi chạm vào nửa phải
+local screenRotatingRight = false -- chỉ true khi xoay ở nửa phải
+local activeTouchesRight = 0
 local lastTouchPos = nil
 local lastTouchMoveTime = 0
 local ROTATE_THRESHOLD = 8
@@ -250,13 +251,22 @@ local function isPointInOurGui(x, y)
     return false
 end
 
+-- Kiểm tra điểm chạm có nằm ở NỬA PHẢI màn hình không
+local function isRightHalf(x, y)
+    if not Camera then return false end
+    local vp = Camera.ViewportSize
+    if vp.X <= 0 then return false end
+    return x >= vp.X / 2
+end
+
 UserInputService.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch
     or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        if not isPointInOurGui(input.Position.X, input.Position.Y) then
-            activeTouches = activeTouches + 1
-            screenHeld = true
-            lastTouchPos = Vector2.new(input.Position.X, input.Position.Y)
+        local x, y = input.Position.X, input.Position.Y
+        if not isPointInOurGui(x, y) and isRightHalf(x, y) then
+            activeTouchesRight = activeTouchesRight + 1
+            screenHeldRight = true
+            lastTouchPos = Vector2.new(x, y)
         end
     end
 end)
@@ -264,11 +274,11 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch
     or input.UserInputType == Enum.UserInputType.MouseMovement then
-        if screenHeld and lastTouchPos then
+        if screenHeldRight and lastTouchPos then
             local cur = Vector2.new(input.Position.X, input.Position.Y)
             local delta = (cur - lastTouchPos).Magnitude
             if delta > ROTATE_THRESHOLD then
-                screenRotating = true
+                screenRotatingRight = true
                 lastTouchMoveTime = os.clock()
                 lastTouchPos = cur
             end
@@ -279,10 +289,10 @@ end)
 UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch
     or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        activeTouches = math.max(0, activeTouches - 1)
-        if activeTouches == 0 then
-            screenHeld = false
-            screenRotating = false
+        activeTouchesRight = math.max(0, activeTouchesRight - 1)
+        if activeTouchesRight == 0 then
+            screenHeldRight = false
+            screenRotatingRight = false
             lastTouchPos = nil
         end
     end
@@ -738,7 +748,6 @@ local function isInFOV(targetPos)
     return angleDeg <= Config.AimbotFOV / 2
 end
 
--- Kiểm tra khoảng cách (1/2 hòn đảo)
 local function isInCameraRange(targetPos)
     local myRoot = getRoot(LocalPlayer)
     if not myRoot or not targetPos then return false end
@@ -946,7 +955,7 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- CAMERA LOCK - CHỈ AIM TRONG FOV + TRONG RANGE
+-- CAMERA LOCK - CHỈ NHẢ KHI CHẠM/XOAY NỬA PHẢI
 -- ========================================================
 local function findClosestTargetForCamera()
     local best, bestDist = nil, math.huge
@@ -959,7 +968,6 @@ local function findClosestTargetForCamera()
             local aimPt = getAimPoint(p)
             if hum and hum.Health > 0 and aimPt then
                 if not Config.RequirePvP or isPlayerInPvP(p) then
-                    -- CHỈ CHỌN TARGET TRONG FOV + TRONG RANGE
                     if isInFOV(aimPt) and isInCameraRange(aimPt) then
                         local dist = (aimPt - myRoot.Position).Magnitude
                         if dist < bestDist then
@@ -982,10 +990,11 @@ RunService.RenderStepped:Connect(function()
     local now = os.clock()
     local shouldAim = true
 
-    if screenRotating then
+    -- CHỈ nhả khi chạm/xoay ở NỬA PHẢI màn hình
+    if screenRotatingRight then
         shouldAim = false
         lastTouchMoveTime = now
-    elseif screenHeld then
+    elseif screenHeldRight then
         if (now - lastTouchMoveTime) < RELEASE_DELAY_AFTER_ROTATE then
             shouldAim = false
         end
@@ -993,7 +1002,6 @@ RunService.RenderStepped:Connect(function()
 
     if not shouldAim then return end
 
-    -- Nếu target hiện tại KHÔNG còn trong FOV hoặc RANGE -> reset
     if camLockTarget and camLockTarget.Character then
         local pt = getAimPoint(camLockTarget)
         if pt and (not isInFOV(pt) or not isInCameraRange(pt)) then
@@ -1015,7 +1023,6 @@ RunService.RenderStepped:Connect(function()
         return
     end
 
-    -- Double-check FOV + RANGE
     if not isInFOV(aimPt) or not isInCameraRange(aimPt) then
         camLockTarget = nil
         return
@@ -1225,7 +1232,7 @@ task.spawn(function()
         task.wait(0.2)
 
         if not Config.AutoFarmCandy then continue end
-        if screenRotating then continue end
+        if screenRotatingRight then continue end
         if not LocalPlayer.Character then continue end
 
         local now = os.clock()
@@ -1796,5 +1803,5 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Camera Lock: chỉ aim trong FOV + trong tầm ~1/2 hòn đảo (800 studs)")
-print("   - Có slider Tầm Camera Lock (200-2000 studs)")
+print("   - Camera Lock: chỉ nhả khi chạm/xoay NỬA PHẢI màn hình")
+print("   - Nửa trái (joystick di chuyển) KHÔNG nhả aim")
