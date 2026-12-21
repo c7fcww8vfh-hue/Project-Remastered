@@ -1,12 +1,12 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V18 - PC MODE + FULL FIX
+    🛠️ NGPHU HUB V19 - CLEAN (NO MACRO, NO PC LOCK)
     ========================================================
-    - Taskbar PC ở dưới: N | ESP | AIM | ⚔️ | 👹 | TP | 📷 | ⭕
-    - Cửa sổ PC 2 cột, kéo thả, có FOV Slider
-    - ESP full map mượt (cache level/đảo/box)
-    - Macro Player + Macro Quái/Boss tự động
-    - Teleport 14 đảo Sea 1 + Sea 2/3, menu kéo/tắt được
+    - Taskbar ngang thu gọn / pop-up
+    - ESP full map (không cần trong vòng FOV)
+    - Aim + Camera Lock mượt, tự click target
+    - Teleport 14 đảo Sea 1 + Sea 2/3
+    - Không còn Macro, không còn PC Lock
     ========================================================
 ]]
 
@@ -23,23 +23,23 @@ local LocalPlayer = Players.LocalPlayer
 local Camera      = Workspace.CurrentCamera
 local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
 
--- Xóa GUI cũ tránh xung đột
-for _, gui in ipairs(PlayerGui:GetChildren()) do
-    if gui:IsA("ScreenGui") and (gui.Name:find("NGPHU") or gui.Name:find("NGPHUHUB")) then
-        gui:Destroy()
+-- Dọn GUI cũ
+for _, g in ipairs(PlayerGui:GetChildren()) do
+    if g:IsA("ScreenGui") and (g.Name:find("NGPHU") or g.Name:find("NGPHUHUB")) then
+        g:Destroy()
     end
 end
 pcall(function()
     local cg = game:GetService("CoreGui")
-    for _, gui in ipairs(cg:GetChildren()) do
-        if gui:IsA("ScreenGui") and (gui.Name:find("NGPHU") or gui.Name:find("NGPHUHUB")) then
-            gui:Destroy()
+    for _, g in ipairs(cg:GetChildren()) do
+        if g:IsA("ScreenGui") and (g.Name:find("NGPHU") or g.Name:find("NGPHUHUB")) then
+            g:Destroy()
         end
     end
 end)
 
-local VERSION = "V18"
-local CFG_FILE = "NGPHU_HUB_V18.cfg"
+local VERSION = "V19"
+local CFG_FILE = "NGPHU_HUB_V19.cfg"
 
 -- ========================================================
 -- CONFIG
@@ -53,17 +53,21 @@ local Config = {
     ShowIsland      = true,
     ShowFOVCircle   = true,
 
+    ESPOnlyInFOV    = false,     -- 🔥 ESP full map không phụ thuộc FOV
     LevelFilter     = false,
     MinLevel        = 1,
     MaxLevel        = 9999,
 
     SilentAimEnabled = true,
-    ClickOnSkill     = true,
+    ClickOnSkill     = true,     -- 🔥 Tự click khi dùng chiêu
+    ClickCooldown    = 0.06,
     AimbotFOV        = 360,
+    AimbotPriority   = "screen", -- "screen" (gần tâm) hoặc "distance"
 
     CameraLockEnabled = true,
-    RequirePvP       = true,
-    AimLockDuration  = 0.35,
+    CameraSmooth      = 10,
+    RequirePvP        = true,
+    AimLockDuration   = 0.35,
 
     ESP_BoxScale   = 0.5,
     ESP_LiftScale  = 0.75,
@@ -71,13 +75,9 @@ local Config = {
     ESP_DistanceRef    = 300,
     Camera_AimHeightRatio = 0.7,
 
-    MacroEnabled     = true,
-    MacroStepDelay   = 0.15,
-    MacroMobEnabled  = false,
-    MobRange         = 500,
-
     NoCooldownEnabled = false,
-    PCLockEnabled     = true,
+
+    TaskbarMinimized = false,
 
     ColorBox      = Color3.fromRGB(255, 60, 60),
     ColorAlly     = Color3.fromRGB(70, 255, 160),
@@ -87,14 +87,12 @@ local Config = {
     ColorFOV      = Color3.fromRGB(255, 60, 60),
     ColorPvP      = Color3.fromRGB(255, 180, 0),
     ColorNoPvP    = Color3.fromRGB(120, 120, 120),
-
-    IslandsFolder = "Islands",
 }
 
 local function saveConfig()
     local data = {}
     for k, v in pairs(Config) do
-        if (type(v) == "boolean" or type(v) == "number")
+        if (type(v) == "boolean" or type(v) == "number" or type(v) == "string")
         and v ~= math.huge and v ~= -math.huge then
             table.insert(data, k .. "=" .. tostring(v))
         end
@@ -119,7 +117,7 @@ local function loadConfig()
             elseif v == "false" then Config[k] = false
             else
                 local n = tonumber(v)
-                if n then Config[k] = n end
+                if n then Config[k] = n else Config[k] = v end
             end
         end
     end
@@ -127,7 +125,7 @@ end
 loadConfig()
 
 -- ========================================================
--- ISLAND DATA (14 ĐẢO SEA 1 + SEA 2/3)
+-- ISLAND DATA (14 SEA 1 + SEA 2/3)
 -- ========================================================
 local Sea1Islands = {
     ["1. Starter Island"]   = CFrame.new(979.8, 16.5, 1429.0),
@@ -180,26 +178,7 @@ local SeaRemotes = {
 }
 
 -- ========================================================
--- PC MODE LOCK
--- ========================================================
-local function applyPCLock()
-    if Config.PCLockEnabled then
-        pcall(function()
-            if Camera then Camera.FieldOfView = 70 end
-        end)
-    end
-end
-
-RunService.RenderStepped:Connect(function()
-    if Config.PCLockEnabled and Camera then
-        pcall(function()
-            Camera.Focus = CFrame.new(Camera.CFrame.Position + Camera.CFrame.LookVector * 50)
-        end)
-    end
-end)
-
--- ========================================================
--- OVERLAY ESP + FOV CIRCLE
+-- OVERLAY ESP + FOV
 -- ========================================================
 local OverlayGui = Instance.new("ScreenGui")
 OverlayGui.Name = "NGPHUHUB_Overlay_" .. VERSION
@@ -244,15 +223,9 @@ local function updateFOVCircle()
 end
 
 -- ========================================================
--- HELPERS + CACHE
+-- CACHE & HELPERS
 -- ========================================================
-local levelCache = {}
-local islandCache = {}
-local bodyCache = {}
-local bodyCacheTime = {}
-local espBoxCache = {}
-local pvpCache = {}
-local mobCache = { list = {}, time = 0 }
+local levelCache, islandCache, bodyCache, bodyCacheTime, espBoxCache, pvpCache = {}, {}, {}, {}, {}, {}
 
 local function getRoot(player)
     local char = player.Character
@@ -496,16 +469,13 @@ local function getIslandName(player)
 end
 
 Players.PlayerRemoving:Connect(function(p)
-    levelCache[p] = nil
-    islandCache[p] = nil
-    bodyCache[p] = nil
-    bodyCacheTime[p] = nil
-    espBoxCache[p] = nil
-    pvpCache[p] = nil
+    levelCache[p] = nil; islandCache[p] = nil
+    bodyCache[p] = nil; bodyCacheTime[p] = nil
+    espBoxCache[p] = nil; pvpCache[p] = nil
 end)
 
 -- ========================================================
--- BODY PARTS + BOX (TỐI ƯU)
+-- ESP BOX CACHE
 -- ========================================================
 local function getBodyParts(player)
     local now = os.clock()
@@ -657,7 +627,7 @@ local function getESPCameraAimPoint(player)
 end
 
 -- ========================================================
--- SKELETON & LINE
+-- SKELETON / LINE / FOV
 -- ========================================================
 local function getSkeletonPairs(char)
     local list = {}
@@ -775,15 +745,13 @@ end
 local function removeESP(player)
     local o = ESPObjects[player]
     if o then
-        pcall(function()
-            o.box:Destroy(); o.skeleton:Destroy(); o.lineC:Destroy()
-        end)
+        pcall(function() o.box:Destroy(); o.skeleton:Destroy(); o.lineC:Destroy() end)
     end
     ESPObjects[player] = nil
 end
 
 -- ========================================================
--- RENDER LOOP ESP
+-- RENDER ESP
 -- ========================================================
 local frameCount = 0
 
@@ -794,8 +762,6 @@ RunService.RenderStepped:Connect(function()
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
     local cx, cy = vp.X / 2, vp.Y / 2
-    local myRoot = getRoot(LocalPlayer)
-    local myPos = myRoot and myRoot.Position
     local camPos = Camera.CFrame.Position
 
     for _, player in ipairs(Players:GetPlayers()) do
@@ -820,6 +786,11 @@ RunService.RenderStepped:Connect(function()
         local visible = char ~= nil and hum ~= nil and hum.Health > 0
         if visible and Config.LevelFilter then
             if lvl < Config.MinLevel or lvl > Config.MaxLevel then visible = false end
+        end
+        -- ESP full map: chỉ ẩn nếu bật ESPOnlyInFOV và ngoài FOV
+        if visible and Config.ESPOnlyInFOV then
+            local pt = getAimPoint(player)
+            if pt and not isInFOV(pt) then visible = false end
         end
 
         if not visible then
@@ -911,8 +882,11 @@ RunService.RenderStepped:Connect(function()
                 local head = char:FindFirstChild("Head") or getRoot(player)
                 if head then
                     local sp = Camera:WorldToViewportPoint(head.Position)
-                    if sp.Z > 0 and isInFOV(head.Position) then
-                        drawLine(obj.lineC, Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y), Config.ColorLine, 1.2)
+                    if sp.Z > 0 then
+                        -- Không giới hạn FOV khi vẽ snapline nếu ESP full map
+                        if not Config.ESPOnlyInFOV or isInFOV(head.Position) then
+                            drawLine(obj.lineC, Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y), Config.ColorLine, 1.2)
+                        end
                     end
                 end
             end
@@ -923,89 +897,33 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- TARGET / AIM / CLICK
+-- AIM + CLICK + CAMERA LOCK
 -- ========================================================
 local aimLockTarget = nil
 local aimLockUntil  = 0
-local macroBusy = false
+local lastClickTime = 0
 
-local function getEntityRoot(ent)
-    if not ent then return nil end
-    if ent:IsA("Player") then return getRoot(ent) end
-    if ent:IsA("Model") then
-        return ent:FindFirstChild("HumanoidRootPart")
-            or ent:FindFirstChild("UpperTorso")
-            or ent:FindFirstChild("Torso")
-    end
-    return nil
-end
-
-local function getEntityAimPoint(ent)
-    if not ent then return nil end
-    if ent:IsA("Player") then
-        return getESPCenter(ent) or getAimPoint(ent)
-    elseif ent:IsA("Model") then
-        local root = getEntityRoot(ent)
-        if root then return root.Position end
-    end
-    return nil
-end
-
-local function getMobList()
-    local now = os.clock()
-    if (now - mobCache.time) < 0.5 then return mobCache.list end
-    local list = {}
-    local function scanFolder(folder)
-        if not folder then return end
-        for _, d in ipairs(folder:GetChildren()) do
-            if d:IsA("Model") and d ~= LocalPlayer.Character then
-                local hum = d:FindFirstChildOfClass("Humanoid")
-                local root = d:FindFirstChild("HumanoidRootPart") or d:FindFirstChild("UpperTorso")
-                if hum and hum.Health > 0 and root and root:IsA("BasePart") then
-                    if not Players:GetPlayerFromCharacter(d) then
-                        table.insert(list, d)
-                    end
-                end
-            end
-        end
-    end
-    scanFolder(Workspace)
-    for _, fn in ipairs({"Enemies","Mobs","NPCs","Bosses","SeaBeasts","Characters"}) do
-        scanFolder(Workspace:FindFirstChild(fn))
-    end
-    mobCache.list = list
-    mobCache.time = now
-    return list
-end
-
-local function findNearestMobOrBoss()
+local function getCandidateScore(player, aimPt)
+    if not Camera then return math.huge end
+    local vp = Camera.ViewportSize
+    local sp = Camera:WorldToViewportPoint(aimPt)
+    local screenDist = math.sqrt((sp.X - vp.X / 2) ^ 2 + (sp.Y - vp.Y / 2) ^ 2)
     local myRoot = getRoot(LocalPlayer)
-    if not myRoot then return nil, math.huge end
-    local best, bestDist = nil, math.huge
-    for _, mob in ipairs(getMobList()) do
-        if mob.Parent then
-            local hum = mob:FindFirstChildOfClass("Humanoid")
-            local root = getEntityRoot(mob)
-            if hum and hum.Health > 0 and root then
-                local dist = (root.Position - myRoot.Position).Magnitude
-                if dist < bestDist and dist <= Config.MobRange then
-                    best, bestDist = mob, dist
-                end
-            end
-        end
+    local worldDist = myRoot and (aimPt - myRoot.Position).Magnitude or 0
+    if Config.AimbotPriority == "distance" then
+        return worldDist, screenDist
     end
-    return best, bestDist
+    -- ưu tiên gần tâm màn hình, sau đó gần nhân vật
+    return screenDist, worldDist
 end
 
-local function findNearestPlayer()
-    if not Camera then return nil, math.huge end
-    local best, bestDist = nil, math.huge
-    local myRoot = getRoot(LocalPlayer)
-    local camPos = Camera.CFrame.Position
+local function findBestTarget(useFOV)
+    if not Camera then return nil end
+    local best, bestScore = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            local aimPt = getESPCenter(p) or getAimPoint(p)
+            local aimPt = getAimPoint(p)
             if hum and hum.Health > 0 and aimPt then
                 local passFilter = true
                 local lvl = getLevel(p)
@@ -1016,39 +934,43 @@ local function findNearestPlayer()
                     passFilter = isPlayerInPvP(p)
                 end
                 if passFilter then
-                    local myPos = myRoot and myRoot.Position or camPos
-                    local dist = (aimPt - myPos).Magnitude
-                    if isInFOV(aimPt) and dist < bestDist then
-                        best, bestDist = p, dist
+                    if not useFOV or isInFOV(aimPt) then
+                        local score = getCandidateScore(p, aimPt)
+                        if score < bestScore then
+                            best, bestScore = p, score
+                        end
                     end
                 end
             end
         end
     end
-    return best, bestDist
+    return best
 end
 
-local function snapAimToEntity(ent, lock)
-    if not ent or not Camera then return nil end
+local function snapAimToEntity(target, lock)
+    if not target or not Camera then return nil end
     local myRoot = getRoot(LocalPlayer)
-    local aimPt = getEntityAimPoint(ent)
+    local aimPt = getAimPoint(target)
     if not myRoot or not aimPt then return nil end
     local savedCam = Camera.CFrame
     local flatPos = Vector3.new(aimPt.X, myRoot.Position.Y, aimPt.Z)
     myRoot.CFrame = CFrame.lookAt(myRoot.Position, flatPos)
     Camera.CFrame = savedCam
     if lock then
-        aimLockTarget = ent
+        aimLockTarget = target
         aimLockUntil  = os.clock() + Config.AimLockDuration
     end
     return aimPt
 end
 
-local function clickScreenPos(x, y)
+local function clickAt(x, y)
+    local now = os.clock()
+    if (now - lastClickTime) < Config.ClickCooldown then return end
+    lastClickTime = now
     if VirtualInputManager then
         pcall(function()
             VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-            task.wait(0.04)
+            task.wait(0.03)
             VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
         end)
     end
@@ -1058,46 +980,36 @@ local function clickScreenPos(x, y)
     end)
 end
 
-local function clickEntity(ent)
-    if not ent or not Camera then return end
-    local aimPt = getEntityAimPoint(ent)
+local function clickEntity(target)
+    if not target or not Camera then return end
+    local aimPt = getAimPoint(target)
     if not aimPt then return end
     local sp, on = Camera:WorldToViewportPoint(aimPt)
-    if sp.Z > 0 then clickScreenPos(sp.X, sp.Y) end
+    if sp.Z > 0 then
+        clickAt(sp.X, sp.Y)
+    end
 end
 
-local function silentAimFire(allowMob)
+local function silentAimFire()
     if not Config.SilentAimEnabled then return end
-    local target = findNearestPlayer()
-    if not target and allowMob then
-        local mob = findNearestMobOrBoss()
-        if mob then target = mob end
-    end
+    local target = findBestTarget(true)
     if not target then
-        print("[NGPHU HUB] Không có target")
+        print("[NGPHU HUB] Không có target trong FOV")
         return
     end
     local aimPt = snapAimToEntity(target, true)
     if aimPt then
         if Config.ClickOnSkill then clickEntity(target) end
-        print("[NGPHU HUB ✅ AIM] " .. target.Name)
+        print(string.format("[NGPHU HUB ✅ AIM] %s | %s",
+            target.Name, isPlayerInPvP(target) and "PVP" or "NoPvP"))
     end
 end
 
 RunService.Heartbeat:Connect(function()
     if os.clock() < aimLockUntil and aimLockTarget then
-        local valid = true
-        if aimLockTarget:IsA("Player") then
-            local char = aimLockTarget.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not (hum and hum.Health > 0 and (not Config.RequirePvP or isPlayerInPvP(aimLockTarget))) then
-                valid = false
-            end
-        elseif aimLockTarget:IsA("Model") then
-            local hum = aimLockTarget:FindFirstChildOfClass("Humanoid")
-            if not (hum and hum.Health > 0) then valid = false end
-        end
-        if valid then
+        local char = aimLockTarget.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 and (not Config.RequirePvP or isPlayerInPvP(aimLockTarget)) then
             snapAimToEntity(aimLockTarget, false)
         else
             aimLockTarget = nil
@@ -1105,46 +1017,21 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- ========================================================
--- CAMERA LOCK
--- ========================================================
-local function findClosestTargetForCamera()
-    if not Camera then return nil end
-    local best, bestDist = nil, math.huge
-    local myRoot = getRoot(LocalPlayer)
-    if not myRoot then return nil end
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            local aimPt = getAimPoint(p)
-            if hum and hum.Health > 0 and aimPt then
-                if not Config.RequirePvP or isPlayerInPvP(p) then
-                    local dist = (aimPt - myRoot.Position).Magnitude
-                    if isInFOV(aimPt) and dist < bestDist then
-                        best, bestDist = p, dist
-                    end
-                end
-            end
-        end
-    end
-    return best
-end
-
-RunService.RenderStepped:Connect(function()
+-- Camera Lock mượt theo dt
+RunService.RenderStepped:Connect(function(dt)
     if not Config.CameraLockEnabled then return end
     if not Camera or not LocalPlayer.Character then return end
-    local target = findClosestTargetForCamera()
+    local target = findBestTarget(true)
     if not target then return end
     local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
     if not aimPt then return end
     local camPos = Camera.CFrame.Position
-    local lookAt = CFrame.lookAt(camPos, aimPt)
-    Camera.CFrame = Camera.CFrame:Lerp(lookAt, 0.25)
+    local goal = CFrame.lookAt(camPos, aimPt)
+    local alpha = math.clamp(dt * Config.CameraSmooth, 0, 1)
+    Camera.CFrame = Camera.CFrame:Lerp(goal, alpha)
 end)
 
--- ========================================================
--- HOOK __namecall
--- ========================================================
+-- Hook __namecall
 pcall(function()
     if not hookmetamethod then return end
     local oldNamecall
@@ -1157,7 +1044,7 @@ pcall(function()
                     local lower = tostring(name):lower()
                     if method == "Activate" or lower == "comme_" or lower == "commf_"
                     or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit") then
-                        silentAimFire(true)
+                        silentAimFire()
                     end
                 end
             end
@@ -1166,9 +1053,7 @@ pcall(function()
     end)
 end)
 
--- ========================================================
--- INPUT & HOOK TOOL
--- ========================================================
+-- Input + Tool hooks
 local MenuGui
 local function isPointInOurGui(x, y)
     if not MenuGui then return false end
@@ -1187,7 +1072,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
         local pos = input.Position
         if not isPointInOurGui(pos.X, pos.Y) then
             if Config.SilentAimEnabled then
-                local target = findNearestPlayer()
+                local target = findBestTarget(true)
                 if target then snapAimToEntity(target, true) end
             end
         end
@@ -1195,7 +1080,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
     if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Z
     or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.C
     or input.KeyCode == Enum.KeyCode.V or input.KeyCode == Enum.KeyCode.F then
-        if Config.SilentAimEnabled then silentAimFire(true) end
+        if Config.SilentAimEnabled then silentAimFire() end
     end
 end)
 
@@ -1204,7 +1089,7 @@ local function hookToolAim(tool)
     if not tool:GetAttribute("NGPHU_AimTool") then
         tool:SetAttribute("NGPHU_AimTool", true)
         tool.Activated:Connect(function()
-            if Config.SilentAimEnabled then silentAimFire(true) end
+            if Config.SilentAimEnabled then silentAimFire() end
         end)
     end
 end
@@ -1233,10 +1118,10 @@ local function hookOne(d)
         if MenuGui and d:IsDescendantOf(MenuGui) then return end
         d:SetAttribute("NGPHU_AimHook", true)
         d.MouseButton1Down:Connect(function()
-            if Config.SilentAimEnabled then silentAimFire(true) end
+            if Config.SilentAimEnabled then silentAimFire() end
         end)
         d.Activated:Connect(function()
-            if Config.SilentAimEnabled then silentAimFire(true) end
+            if Config.SilentAimEnabled then silentAimFire() end
         end)
     end
 end
@@ -1250,206 +1135,11 @@ local function hookGuiButtons()
 end
 
 -- ========================================================
--- MACRO TOOLS
--- ========================================================
-local function getBackpackTools()
-    local list = {}
-    local char = LocalPlayer.Character
-    if char then
-        for _, t in ipairs(char:GetChildren()) do
-            if t:IsA("Tool") then table.insert(list, t) end
-        end
-    end
-    local bp = LocalPlayer:FindFirstChild("Backpack")
-    if bp then
-        for _, t in ipairs(bp:GetChildren()) do
-            if t:IsA("Tool") then table.insert(list, t) end
-        end
-    end
-    return list
-end
-
-local function findDarkBlade()
-    local patterns = {"dark blade", "darkblade", "dark_blade", "yoru", "lưới kiếm bóng tối", "bóng tối"}
-    for _, tool in ipairs(getBackpackTools()) do
-        local name = tool.Name:lower()
-        for _, pat in ipairs(patterns) do
-            if name:find(pat, 1, true) then return tool end
-        end
-    end
-    return nil
-end
-
-local function findMeleeTool()
-    local blacklist = {"sword","blade","gun","rifle","pistol","bow","fruit","kiếm","súng","trái"}
-    for _, tool in ipairs(getBackpackTools()) do
-        local name = tool.Name:lower()
-        local bad = false
-        for _, b in ipairs(blacklist) do
-            if name:find(b, 1, true) then bad = true; break end
-        end
-        if not bad then return tool end
-    end
-    return nil
-end
-
-local function equipTool(tool)
-    if not tool then return false end
-    local char = LocalPlayer.Character
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not hum then return false end
-    pcall(function()
-        if tool.Parent ~= char then tool.Parent = char end
-        hum:EquipTool(tool)
-    end)
-    return true
-end
-
-local function activateTool(tool)
-    if not tool then return end
-    pcall(function() tool:Activate() end)
-end
-
-local function pressKey(kc)
-    if VirtualInputManager then
-        pcall(function()
-            VirtualInputManager:SendKeyEvent(true, kc, false, game)
-            task.wait(0.02)
-            VirtualInputManager:SendKeyEvent(false, kc, false, game)
-        end)
-    else
-        pcall(function()
-            if keypress then
-                keypress(kc)
-                task.wait(0.02)
-                keyrelease(kc)
-            end
-        end)
-    end
-end
-
-local function doMacroCombo(targetOverride)
-    if macroBusy then return end
-    macroBusy = true
-    local ok, err = pcall(function()
-        local myChar = LocalPlayer.Character
-        local myRoot = getRoot(LocalPlayer)
-        if not myChar or not myRoot then return end
-
-        local target = targetOverride
-        if not target then
-            target = findNearestPlayer()
-            if not target then
-                local mob = findNearestMobOrBoss()
-                if mob then target = mob end
-            end
-        end
-        if not target then
-            print("[NGPHU HUB MACRO] ❌ Không có target")
-            return
-        end
-
-        local targetRoot = getEntityRoot(target)
-        if not targetRoot then return end
-
-        local dist = (targetRoot.Position - myRoot.Position).Magnitude
-        print(string.format("[NGPHU HUB MACRO] 🎯 %s (%.0f studs)", target.Name, dist))
-
-        snapAimToEntity(target, true)
-        task.wait(0.05)
-        pressKey(Enum.KeyCode.R)
-        task.wait(Config.MacroStepDelay)
-
-        local db = findDarkBlade()
-        if db then
-            equipTool(db)
-            print("[NGPHU HUB MACRO] ⚔️ Dark Blade")
-            task.wait(Config.MacroStepDelay)
-
-            snapAimToEntity(target, true)
-            task.wait(0.05)
-            pressKey(Enum.KeyCode.Z)
-            activateTool(db)
-            if Config.ClickOnSkill then clickEntity(target) end
-            task.wait(Config.MacroStepDelay)
-
-            snapAimToEntity(target, true)
-            task.wait(0.05)
-            pressKey(Enum.KeyCode.X)
-            activateTool(db)
-            if Config.ClickOnSkill then clickEntity(target) end
-            task.wait(Config.MacroStepDelay)
-        end
-
-        local melee = findMeleeTool()
-        if melee then
-            equipTool(melee)
-            print("[NGPHU HUB MACRO] 👊 Võ: " .. melee.Name)
-            task.wait(Config.MacroStepDelay)
-
-            snapAimToEntity(target, true)
-            task.wait(0.05)
-            pressKey(Enum.KeyCode.X)
-            activateTool(melee)
-            if Config.ClickOnSkill then clickEntity(target) end
-            task.wait(Config.MacroStepDelay)
-
-            snapAimToEntity(target, true)
-            task.wait(0.05)
-            pressKey(Enum.KeyCode.Z)
-            activateTool(melee)
-            if Config.ClickOnSkill then clickEntity(target) end
-            task.wait(Config.MacroStepDelay)
-
-            snapAimToEntity(target, true)
-            task.wait(0.05)
-            pressKey(Enum.KeyCode.C)
-            activateTool(melee)
-            if Config.ClickOnSkill then clickEntity(target) end
-            task.wait(Config.MacroStepDelay)
-        end
-
-        print("[NGPHU HUB MACRO] ✅ Xong combo")
-    end)
-    macroBusy = false
-    if not ok then warn("[NGPHU HUB MACRO] Lỗi: " .. tostring(err)) end
-end
-
-local macroMobLoopRunning = false
-
-local function startMacroMobLoop()
-    if macroMobLoopRunning then return end
-    macroMobLoopRunning = true
-    task.spawn(function()
-        while macroMobLoopRunning and Config.MacroMobEnabled do
-            local ok, err = pcall(function()
-                if not Config.MacroMobEnabled then return end
-                local char = LocalPlayer.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                if not hum or hum.Health <= 0 then return end
-                local mob = findNearestMobOrBoss()
-                if mob then
-                    doMacroCombo(mob)
-                    task.wait(0.1)
-                else
-                    task.wait(0.4)
-                end
-            end)
-            if not ok then warn("[NGPHU HUB MOB LOOP] " .. tostring(err)) end
-            task.wait(0.1)
-        end
-        macroMobLoopRunning = false
-    end)
-end
-
--- ========================================================
 -- NO COOLDOWN
 -- ========================================================
 local noCooldownConns = {}
 local function clearNoCooldown()
-    for _, conn in ipairs(noCooldownConns) do
-        pcall(function() conn:Disconnect() end)
-    end
+    for _, conn in ipairs(noCooldownConns) do pcall(function() conn:Disconnect() end) end
     noCooldownConns = {}
 end
 
@@ -1471,9 +1161,7 @@ local function applyNoCooldownToTool(tool)
                 end
             end
             local cd = tool:FindFirstChild("Cooldown")
-            if cd and cd:IsA("NumberValue") then
-                pcall(function() cd.Value = 0 end)
-            end
+            if cd and cd:IsA("NumberValue") then pcall(function() cd.Value = 0 end) end
         end)
         table.insert(noCooldownConns, conn)
     end
@@ -1505,9 +1193,7 @@ task.spawn(function()
                 for _, tool in ipairs(char:GetChildren()) do
                     if tool:IsA("Tool") then
                         local cd = tool:FindFirstChild("Cooldown")
-                        if cd and cd:IsA("NumberValue") then
-                            pcall(function() cd.Value = 0 end)
-                        end
+                        if cd and cd:IsA("NumberValue") then pcall(function() cd.Value = 0 end) end
                     end
                 end
                 for _, d in ipairs(char:GetDescendants()) do
@@ -1535,9 +1221,7 @@ local function teleportCF(cf)
     pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
     pcall(function() root.Velocity = Vector3.zero end)
     root.CFrame = targetCF
-    if hum then
-        pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end)
-    end
+    if hum then pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end) end
     task.delay(0.1, function()
         local c = LocalPlayer.Character
         local r = c and c:FindFirstChild("HumanoidRootPart")
@@ -1559,9 +1243,9 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- UI PC + TASKBAR + TELEPORT
+-- UI: MENU + TASKBAR + TELEPORT
 -- ========================================================
-local PCWindow, TPMenu, buildTPList, refreshTaskbar, FOVSlider
+local PCWindow, TPMenu, Taskbar, MiniBtn, buildTPList, refreshTaskbar, FOVSlider
 
 local function makeDrag(handle, target)
     local dragging, startPos, startTarget = false, nil, nil
@@ -1596,7 +1280,7 @@ local function buildFullUI()
     MenuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     MenuGui.Parent = PlayerGui
 
-    -- ===== CỬA SỔ PC =====
+    -- ===== CỬA SỔ MENU PC =====
     PCWindow = Instance.new("Frame")
     PCWindow.Name = "PCWindow"
     PCWindow.Size = UDim2.new(0, 600, 0, 360)
@@ -1623,7 +1307,7 @@ local function buildFullUI()
     PCTitle.Size = UDim2.new(1, -80, 1, 0)
     PCTitle.Position = UDim2.new(0, 12, 0, 0)
     PCTitle.BackgroundTransparency = 1
-    PCTitle.Text = "NGPHU HUB " .. VERSION .. " • PC MODE"
+    PCTitle.Text = "NGPHU HUB " .. VERSION
     PCTitle.TextColor3 = Color3.fromRGB(0, 170, 255)
     PCTitle.TextSize = 14
     PCTitle.Font = Enum.Font.GothamBold
@@ -1820,18 +1504,15 @@ local function buildFullUI()
     addToggle(LeftCol, "🧊 Box ESP", Config.BoxEnabled, function(v) Config.BoxEnabled = v end)
     addToggle(LeftCol, "🦴 Skeleton", Config.SkeletonEnabled, function(v) Config.SkeletonEnabled = v end)
     addToggle(LeftCol, "📏 Snapline", Config.LineEnabled, function(v) Config.LineEnabled = v end)
+    addToggle(LeftCol, "👁️ ESP chỉ trong FOV", Config.ESPOnlyInFOV, function(v) Config.ESPOnlyInFOV = v end)
     addToggle(LeftCol, "⭕ FOV Circle", Config.ShowFOVCircle, function(v)
         Config.ShowFOVCircle = v
         updateFOVCircle()
     end)
-    addToggle(LeftCol, "🎯 Silent Aim + Click", Config.SilentAimEnabled, function(v) Config.SilentAimEnabled = v end)
+    addToggle(LeftCol, "🎯 Silent Aim", Config.SilentAimEnabled, function(v) Config.SilentAimEnabled = v end)
     addToggle(LeftCol, "🖱️ Click khi dùng chiêu", Config.ClickOnSkill, function(v) Config.ClickOnSkill = v end)
     addToggle(LeftCol, "🛡️ Yêu cầu PvP", Config.RequirePvP, function(v) Config.RequirePvP = v end)
     addToggle(LeftCol, "📷 Camera Lock", Config.CameraLockEnabled, function(v) Config.CameraLockEnabled = v end)
-    addToggle(LeftCol, "🔒 Khóa Camera PC", Config.PCLockEnabled, function(v)
-        Config.PCLockEnabled = v
-        applyPCLock()
-    end)
 
     FOVSlider = addSlider(LeftCol, "🎯 Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
         Config.AimbotFOV = v
@@ -1878,23 +1559,8 @@ local function buildFullUI()
         Config.NoCooldownEnabled = v
         if v then hookAllTools() else clearNoCooldown() end
     end)
-    addToggle(RightCol, "⚔️ Macro Player", Config.MacroEnabled, function(v) Config.MacroEnabled = v end)
-    addToggle(RightCol, "👹 Macro Quái/Boss", Config.MacroMobEnabled, function(v)
-        Config.MacroMobEnabled = v
-        if v then startMacroMobLoop() end
-    end)
-
     addButton(RightCol, "⚡ BẮN SILENT AIM + CLICK", Color3.fromRGB(255, 140, 0), function()
-        silentAimFire(true)
-    end)
-    addButton(RightCol, "⚔️ MACRO PLAYER", Color3.fromRGB(180, 60, 200), function()
-        task.spawn(function() doMacroCombo() end)
-    end)
-    addButton(RightCol, "👹 MACRO QUÁI/BOSS", Color3.fromRGB(200, 80, 80), function()
-        task.spawn(function()
-            local mob = findNearestMobOrBoss()
-            if mob then doMacroCombo(mob) end
-        end)
+        silentAimFire()
     end)
     addButton(RightCol, "🏝️ TELEPORT ALL ĐẢO", Color3.fromRGB(70, 120, 200), function()
         if TPMenu then
@@ -2051,10 +1717,10 @@ local function buildFullUI()
     end)
     makeDrag(TPHeader, TPMenu)
 
-    -- ===== TASKBAR PC =====
-    local Taskbar = Instance.new("Frame")
+    -- ===== TASKBAR NGANG + POP-UP =====
+    Taskbar = Instance.new("Frame")
     Taskbar.Name = "Taskbar"
-    Taskbar.Size = UDim2.new(0, 460, 0, 52)
+    Taskbar.Size = UDim2.new(0, 360, 0, 52)
     Taskbar.Position = UDim2.new(0, 10, 1, -62)
     Taskbar.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
     Taskbar.BorderSizePixel = 0
@@ -2079,9 +1745,22 @@ local function buildFullUI()
     DragHandle.Parent = Taskbar
     Instance.new("UICorner", DragHandle).CornerRadius = UDim.new(0, 6)
 
+    local MinTask = Instance.new("TextButton")
+    MinTask.Size = UDim2.new(0, 32, 0, 44)
+    MinTask.Position = UDim2.new(0, 40, 0, 4)
+    MinTask.BackgroundColor3 = Color3.fromRGB(35, 35, 48)
+    MinTask.Text = "–"
+    MinTask.TextColor3 = Color3.fromRGB(255, 255, 255)
+    MinTask.TextSize = 20
+    MinTask.Font = Enum.Font.GothamBold
+    MinTask.AutoButtonColor = false
+    MinTask.Active = true
+    MinTask.Parent = Taskbar
+    Instance.new("UICorner", MinTask).CornerRadius = UDim.new(0, 6)
+
     local BtnN = Instance.new("TextButton")
     BtnN.Size = UDim2.new(0, 44, 0, 44)
-    BtnN.Position = UDim2.new(0, 40, 0, 4)
+    BtnN.Position = UDim2.new(0, 76, 0, 4)
     BtnN.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
     BtnN.Text = "N"
     BtnN.TextColor3 = Color3.fromRGB(255, 60, 60)
@@ -2093,7 +1772,7 @@ local function buildFullUI()
 
     local BtnESP = Instance.new("TextButton")
     BtnESP.Size = UDim2.new(0, 44, 0, 44)
-    BtnESP.Position = UDim2.new(0, 88, 0, 4)
+    BtnESP.Position = UDim2.new(0, 124, 0, 4)
     BtnESP.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
     BtnESP.Text = "ESP"
     BtnESP.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2105,7 +1784,7 @@ local function buildFullUI()
 
     local BtnAIM = Instance.new("TextButton")
     BtnAIM.Size = UDim2.new(0, 44, 0, 44)
-    BtnAIM.Position = UDim2.new(0, 136, 0, 4)
+    BtnAIM.Position = UDim2.new(0, 172, 0, 4)
     BtnAIM.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
     BtnAIM.Text = "AIM"
     BtnAIM.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2115,33 +1794,9 @@ local function buildFullUI()
     BtnAIM.Parent = Taskbar
     Instance.new("UICorner", BtnAIM).CornerRadius = UDim.new(0, 8)
 
-    local BtnMacro = Instance.new("TextButton")
-    BtnMacro.Size = UDim2.new(0, 44, 0, 44)
-    BtnMacro.Position = UDim2.new(0, 184, 0, 4)
-    BtnMacro.BackgroundColor3 = Color3.fromRGB(180, 60, 200)
-    BtnMacro.Text = "⚔️"
-    BtnMacro.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnMacro.TextSize = 18
-    BtnMacro.Font = Enum.Font.GothamBold
-    BtnMacro.AutoButtonColor = false
-    BtnMacro.Parent = Taskbar
-    Instance.new("UICorner", BtnMacro).CornerRadius = UDim.new(0, 8)
-
-    local BtnMob = Instance.new("TextButton")
-    BtnMob.Size = UDim2.new(0, 44, 0, 44)
-    BtnMob.Position = UDim2.new(0, 232, 0, 4)
-    BtnMob.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-    BtnMob.Text = "👹"
-    BtnMob.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnMob.TextSize = 18
-    BtnMob.Font = Enum.Font.GothamBold
-    BtnMob.AutoButtonColor = false
-    BtnMob.Parent = Taskbar
-    Instance.new("UICorner", BtnMob).CornerRadius = UDim.new(0, 8)
-
     local BtnTP = Instance.new("TextButton")
     BtnTP.Size = UDim2.new(0, 44, 0, 44)
-    BtnTP.Position = UDim2.new(0, 280, 0, 4)
+    BtnTP.Position = UDim2.new(0, 220, 0, 4)
     BtnTP.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
     BtnTP.Text = "TP"
     BtnTP.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2153,7 +1808,7 @@ local function buildFullUI()
 
     local BtnCam = Instance.new("TextButton")
     BtnCam.Size = UDim2.new(0, 44, 0, 44)
-    BtnCam.Position = UDim2.new(0, 328, 0, 4)
+    BtnCam.Position = UDim2.new(0, 268, 0, 4)
     BtnCam.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
     BtnCam.Text = "📷"
     BtnCam.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2165,7 +1820,7 @@ local function buildFullUI()
 
     local BtnFOV = Instance.new("TextButton")
     BtnFOV.Size = UDim2.new(0, 44, 0, 44)
-    BtnFOV.Position = UDim2.new(0, 376, 0, 4)
+    BtnFOV.Position = UDim2.new(0, 316, 0, 4)
     BtnFOV.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
     BtnFOV.Text = "⭕"
     BtnFOV.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2175,15 +1830,47 @@ local function buildFullUI()
     BtnFOV.Parent = Taskbar
     Instance.new("UICorner", BtnFOV).CornerRadius = UDim.new(0, 8)
 
+    -- Nút mini khi thu gọn taskbar
+    MiniBtn = Instance.new("TextButton")
+    MiniBtn.Size = UDim2.new(0, 54, 0, 54)
+    MiniBtn.Position = UDim2.new(0, 10, 1, -64)
+    MiniBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+    MiniBtn.Text = "N"
+    MiniBtn.TextColor3 = Color3.fromRGB(255, 60, 60)
+    MiniBtn.TextSize = 26
+    MiniBtn.Font = Enum.Font.GothamBlack
+    MiniBtn.AutoButtonColor = false
+    MiniBtn.Visible = false
+    MiniBtn.ZIndex = 30
+    MiniBtn.Parent = MenuGui
+    Instance.new("UICorner", MiniBtn).CornerRadius = UDim.new(1, 0)
+    local miniStroke = Instance.new("UIStroke", MiniBtn)
+    miniStroke.Color = Color3.fromRGB(0, 140, 255)
+    miniStroke.Thickness = 2
+
     refreshTaskbar = function()
         BtnN.BackgroundColor3 = (PCWindow and PCWindow.Visible) and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(30, 30, 40)
         BtnESP.BackgroundColor3 = Config.ESPEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
         BtnAIM.BackgroundColor3 = Config.SilentAimEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
-        BtnMob.BackgroundColor3 = Config.MacroMobEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
         BtnTP.BackgroundColor3 = (TPMenu and TPMenu.Visible) and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
         BtnCam.BackgroundColor3 = Config.CameraLockEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
         BtnFOV.BackgroundColor3 = Config.ShowFOVCircle and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
+
+        Taskbar.Visible = not Config.TaskbarMinimized
+        MiniBtn.Visible = Config.TaskbarMinimized
     end
+
+    MinTask.MouseButton1Click:Connect(function()
+        Config.TaskbarMinimized = true
+        saveConfig()
+        refreshTaskbar()
+    end)
+
+    MiniBtn.MouseButton1Click:Connect(function()
+        Config.TaskbarMinimized = false
+        saveConfig()
+        refreshTaskbar()
+    end)
 
     BtnN.MouseButton1Click:Connect(function()
         PCWindow.Visible = not PCWindow.Visible
@@ -2201,19 +1888,6 @@ local function buildFullUI()
 
     BtnAIM.MouseButton1Click:Connect(function()
         Config.SilentAimEnabled = not Config.SilentAimEnabled
-        saveConfig()
-        refreshTaskbar()
-    end)
-
-    BtnMacro.MouseButton1Click:Connect(function()
-        task.spawn(function() doMacroCombo() end)
-    end)
-
-    BtnMob.MouseButton1Click:Connect(function()
-        Config.MacroMobEnabled = not Config.MacroMobEnabled
-        if Config.MacroMobEnabled then
-            startMacroMobLoop()
-        end
         saveConfig()
         refreshTaskbar()
     end)
@@ -2240,9 +1914,10 @@ local function buildFullUI()
     end)
 
     makeDrag(DragHandle, Taskbar)
+    makeDrag(MiniBtn, MiniBtn)
+
     refreshTaskbar()
 
-    -- Tự mở cửa sổ PC sau 0.8s
     task.delay(0.8, function()
         pcall(function()
             PCWindow.Visible = true
@@ -2253,11 +1928,11 @@ local function buildFullUI()
 end
 
 pcall(buildFullUI)
-applyPCLock()
 updateFOVCircle()
 hookGuiButtons()
 
-print("✅ NGPHU HUB " .. VERSION .. " FULL đã load!")
-print("   - Taskbar PC ở dưới: N | ESP | AIM | ⚔️ | 👹 | TP | 📷 | ⭕")
-print("   - Menu PC tự mở sau 0.8s, kéo bằng thanh tiêu đề")
-print("   - Macro Quái/Boss: bật nút 👹 là tự động đánh liên tục")
+print("✅ NGPHU HUB " .. VERSION .. " đã load!")
+print("   - Taskbar có nút – để thu gọn thành nút N nổi")
+print("   - Đã bỏ hoàn toàn Macro + PC Lock")
+print("   - ESP chạy toàn map, chỉ Aim lọc FOV nếu FOV < 360")
+print("   - Aim + Click + Camera Lock đã cải tiến")
