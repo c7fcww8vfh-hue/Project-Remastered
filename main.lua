@@ -1,11 +1,10 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V23.1 - NEW REDZ UI + CAMERA LOCK RIGHT-HALF
+    🛠️ NGPHU HUB V23.2 - RESPONSIVE COMPACT UI + CAMERA LOCK
     ========================================================
-    - Giao diện mới chia mục: Trang Chủ, Combat, PvP, Di Chuyển,
-      Misc, Visual, Player, Game, Thông Tin
-    - Camera Lock chỉ nhả khi chạm/xoay nửa phải màn hình
-    - Giữ nguyên ESP + Auto Farm Candy + Teleport
+    - Thu gọn Menu vừa khung điện thoại (giống ảnh mẫu)
+    - Tự động scale theo ViewportSize
+    - Giữ nguyên: Camera Lock (nhả nửa phải), ESP, Auto Farm
     ========================================================
 ]]
 
@@ -37,7 +36,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V23.1"
+local VERSION = "V23.2"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -1309,23 +1308,23 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- NEW REDZ STYLE UI (V23.1)
+-- COMPACT RESPONSIVE UI (V23.2) - VỪA MÀN HÌNH MOBILE
 -- ========================================================
 local MainPanel, TPMenu, buildTPList
 
 local COLORS = {
     Bg        = Color3.fromRGB(14, 14, 18),
-    Sidebar   = Color3.fromRGB(18, 18, 24),
-    Card      = Color3.fromRGB(22, 22, 30),
-    CardHover = Color3.fromRGB(28, 28, 38),
-    Red       = Color3.fromRGB(225, 35, 45),
+    Sidebar   = Color3.fromRGB(17, 17, 23),
+    Card      = Color3.fromRGB(23, 23, 31),
+    CardHover = Color3.fromRGB(29, 29, 39),
+    Red       = Color3.fromRGB(224, 34, 44),
     RedDark   = Color3.fromRGB(120, 22, 28),
-    RedSoft   = Color3.fromRGB(60, 25, 30),
-    Border    = Color3.fromRGB(45, 45, 58),
-    Text      = Color3.fromRGB(240, 240, 245),
-    TextDim   = Color3.fromRGB(150, 150, 165),
+    RedSoft   = Color3.fromRGB(64, 22, 28),
+    Border    = Color3.fromRGB(42, 42, 54),
+    Text      = Color3.fromRGB(242, 242, 246),
+    TextDim   = Color3.fromRGB(148, 148, 162),
     Green     = Color3.fromRGB(60, 230, 120),
-    TrackOff  = Color3.fromRGB(48, 48, 62),
+    TrackOff  = Color3.fromRGB(46, 46, 60),
 }
 
 local function makeDrag(handle, target)
@@ -1352,71 +1351,63 @@ local function makeDrag(handle, target)
     end)
 end
 
-local function makeIcon(parent, text, size, color)
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(0, size or 22, 0, size or 22)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = text
-    lbl.TextColor3 = color or COLORS.Text
-    lbl.TextSize = (size or 22) - 6
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextXAlignment = Enum.TextXAlignment.Center
-    lbl.Parent = parent
-    return lbl
-end
-
--- Tạo 1 nút Toggle kiểu trong ảnh (thẻ ngang + công tắc đỏ)
+-- Thẻ Toggle gọn (48px cao giống ảnh mẫu)
 local function createToggleRow(parent, icon, title, desc, state, cb)
     local card = Instance.new("Frame")
-    card.Size = UDim2.new(1, 0, 0, 58)
+    card.Size = UDim2.new(1, 0, 0, 48)
     card.BackgroundColor3 = COLORS.Card
     card.BorderSizePixel = 0
     card.Parent = parent
-    local cCorner = Instance.new("UICorner", card)
-    cCorner.CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
     local cStroke = Instance.new("UIStroke", card)
     cStroke.Color = COLORS.Border
     cStroke.Thickness = 1
-    cStroke.Transparency = 0.4
+    cStroke.Transparency = 0.45
 
-    -- Icon bên trái
     local iconBox = Instance.new("Frame")
-    iconBox.Size = UDim2.new(0, 34, 0, 34)
-    iconBox.Position = UDim2.new(0, 14, 0.5, -17)
+    iconBox.Size = UDim2.new(0, 28, 0, 28)
+    iconBox.Position = UDim2.new(0, 10, 0.5, -14)
     iconBox.BackgroundColor3 = COLORS.Sidebar
     iconBox.BorderSizePixel = 0
     iconBox.Parent = card
-    Instance.new("UICorner", iconBox).CornerRadius = UDim.new(0, 8)
-    local ic = makeIcon(iconBox, icon or "★", 18, COLORS.Text)
-    ic.Position = UDim2.new(0.5, -10, 0.5, -10)
+    Instance.new("UICorner", iconBox).CornerRadius = UDim.new(0, 6)
 
-    -- Tiêu đề + mô tả
+    local ic = Instance.new("TextLabel")
+    ic.Size = UDim2.new(1, 0, 1, 0)
+    ic.BackgroundTransparency = 1
+    ic.Text = icon or "★"
+    ic.TextColor3 = COLORS.Text
+    ic.TextSize = 14
+    ic.Font = Enum.Font.GothamBold
+    ic.Parent = iconBox
+
     local tLbl = Instance.new("TextLabel")
-    tLbl.Size = UDim2.new(1, -140, 0, 18)
-    tLbl.Position = UDim2.new(0, 60, 0, 11)
+    tLbl.Size = UDim2.new(1, -110, 0, 15)
+    tLbl.Position = UDim2.new(0, 46, 0, 8)
     tLbl.BackgroundTransparency = 1
     tLbl.Text = title
     tLbl.TextColor3 = COLORS.Text
-    tLbl.TextSize = 14
+    tLbl.TextSize = 12
     tLbl.Font = Enum.Font.GothamBold
     tLbl.TextXAlignment = Enum.TextXAlignment.Left
     tLbl.Parent = card
 
     local dLbl = Instance.new("TextLabel")
-    dLbl.Size = UDim2.new(1, -140, 0, 14)
-    dLbl.Position = UDim2.new(0, 60, 0, 29)
+    dLbl.Size = UDim2.new(1, -110, 0, 12)
+    dLbl.Position = UDim2.new(0, 46, 0, 23)
     dLbl.BackgroundTransparency = 1
     dLbl.Text = desc or ""
     dLbl.TextColor3 = COLORS.TextDim
-    dLbl.TextSize = 11
+    dLbl.TextSize = 10
     dLbl.Font = Enum.Font.Gotham
     dLbl.TextXAlignment = Enum.TextXAlignment.Left
+    dLbl.TextTruncate = Enum.TextTruncate.AtEnd
     dLbl.Parent = card
 
-    -- Công tắc Toggle (Switch)
+    -- Toggle gọn: 36x18
     local track = Instance.new("TextButton")
-    track.Size = UDim2.new(0, 42, 0, 22)
-    track.Position = UDim2.new(1, -58, 0.5, -11)
+    track.Size = UDim2.new(0, 36, 0, 18)
+    track.Position = UDim2.new(1, -46, 0.5, -9)
     track.BackgroundColor3 = state and COLORS.Red or COLORS.TrackOff
     track.BorderSizePixel = 0
     track.Text = ""
@@ -1425,8 +1416,8 @@ local function createToggleRow(parent, icon, title, desc, state, cb)
     Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
 
     local thumb = Instance.new("Frame")
-    thumb.Size = UDim2.new(0, 16, 0, 16)
-    thumb.Position = state and UDim2.new(1, -20, 0.5, -8) or UDim2.new(0, 4, 0.5, -8)
+    thumb.Size = UDim2.new(0, 14, 0, 14)
+    thumb.Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
     thumb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     thumb.BorderSizePixel = 0
     thumb.Parent = track
@@ -1437,47 +1428,46 @@ local function createToggleRow(parent, icon, title, desc, state, cb)
         s = not s
         track.BackgroundColor3 = s and COLORS.Red or COLORS.TrackOff
         if s then
-            thumb:TweenPosition(UDim2.new(1, -20, 0.5, -8), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.12, true)
+            thumb:TweenPosition(UDim2.new(1, -16, 0.5, -7), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.1, true)
         else
-            thumb:TweenPosition(UDim2.new(0, 4, 0.5, -8), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.12, true)
+            thumb:TweenPosition(UDim2.new(0, 2, 0.5, -7), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.1, true)
         end
         if cb then cb(s) end
         saveConfig()
     end)
 
-    -- Viền đỏ nhẹ khi bật
-    local function refreshStroke()
-        cStroke.Color = s and COLORS.Red or COLORS.Border
-        cStroke.Transparency = s and 0.55 or 0.4
-    end
-    refreshStroke()
-    track.MouseButton1Click:Connect(refreshStroke)
-
     return card, track
 end
 
--- Tạo 1 thanh trượt (Slider) cùng phong cách thẻ
+-- Slider gọn (50px cao)
 local function createSliderRow(parent, icon, title, minV, maxV, defV, cb, isFloat)
     local card = Instance.new("Frame")
-    card.Size = UDim2.new(1, 0, 0, 62)
+    card.Size = UDim2.new(1, 0, 0, 50)
     card.BackgroundColor3 = COLORS.Card
     card.BorderSizePixel = 0
     card.Parent = parent
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
     local cStroke = Instance.new("UIStroke", card)
     cStroke.Color = COLORS.Border
     cStroke.Thickness = 1
-    cStroke.Transparency = 0.4
+    cStroke.Transparency = 0.45
 
     local iconBox = Instance.new("Frame")
-    iconBox.Size = UDim2.new(0, 34, 0, 34)
-    iconBox.Position = UDim2.new(0, 14, 0, 14)
+    iconBox.Size = UDim2.new(0, 28, 0, 28)
+    iconBox.Position = UDim2.new(0, 10, 0, 11)
     iconBox.BackgroundColor3 = COLORS.Sidebar
     iconBox.BorderSizePixel = 0
     iconBox.Parent = card
-    Instance.new("UICorner", iconBox).CornerRadius = UDim.new(0, 8)
-    local ic = makeIcon(iconBox, icon or "⚙", 18, COLORS.Text)
-    ic.Position = UDim2.new(0.5, -10, 0.5, -10)
+    Instance.new("UICorner", iconBox).CornerRadius = UDim.new(0, 6)
+
+    local ic = Instance.new("TextLabel")
+    ic.Size = UDim2.new(1, 0, 1, 0)
+    ic.BackgroundTransparency = 1
+    ic.Text = icon or "⚙"
+    ic.TextColor3 = COLORS.Text
+    ic.TextSize = 14
+    ic.Font = Enum.Font.GothamBold
+    ic.Parent = iconBox
 
     local val = defV
     local function fmt(v)
@@ -1486,30 +1476,30 @@ local function createSliderRow(parent, icon, title, minV, maxV, defV, cb, isFloa
     end
 
     local tLbl = Instance.new("TextLabel")
-    tLbl.Size = UDim2.new(1, -160, 0, 18)
-    tLbl.Position = UDim2.new(0, 60, 0, 8)
+    tLbl.Size = UDim2.new(1, -120, 0, 15)
+    tLbl.Position = UDim2.new(0, 46, 0, 6)
     tLbl.BackgroundTransparency = 1
     tLbl.Text = title
     tLbl.TextColor3 = COLORS.Text
-    tLbl.TextSize = 13
+    tLbl.TextSize = 11
     tLbl.Font = Enum.Font.GothamBold
     tLbl.TextXAlignment = Enum.TextXAlignment.Left
     tLbl.Parent = card
 
     local vLbl = Instance.new("TextLabel")
-    vLbl.Size = UDim2.new(0, 70, 0, 18)
-    vLbl.Position = UDim2.new(1, -82, 0, 8)
+    vLbl.Size = UDim2.new(0, 54, 0, 15)
+    vLbl.Position = UDim2.new(1, -60, 0, 6)
     vLbl.BackgroundTransparency = 1
     vLbl.Text = fmt(val)
     vLbl.TextColor3 = COLORS.Red
-    vLbl.TextSize = 13
+    vLbl.TextSize = 11
     vLbl.Font = Enum.Font.GothamBold
     vLbl.TextXAlignment = Enum.TextXAlignment.Right
     vLbl.Parent = card
 
     local bar = Instance.new("Frame")
-    bar.Size = UDim2.new(1, -74, 0, 8)
-    bar.Position = UDim2.new(0, 60, 0, 40)
+    bar.Size = UDim2.new(1, -58, 0, 6)
+    bar.Position = UDim2.new(0, 46, 0, 30)
     bar.BackgroundColor3 = COLORS.TrackOff
     bar.BorderSizePixel = 0
     bar.Parent = card
@@ -1571,60 +1561,68 @@ local function createSliderRow(parent, icon, title, minV, maxV, defV, cb, isFloa
     }
 end
 
--- Tạo nút bấm (Action) cùng phong cách thẻ
+-- Action row gọn (46px cao)
 local function createActionRow(parent, icon, title, desc, cb)
     local card = Instance.new("TextButton")
-    card.Size = UDim2.new(1, 0, 0, 54)
+    card.Size = UDim2.new(1, 0, 0, 46)
     card.BackgroundColor3 = COLORS.Card
     card.BorderSizePixel = 0
     card.Text = ""
     card.AutoButtonColor = false
     card.Parent = parent
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
     local cStroke = Instance.new("UIStroke", card)
     cStroke.Color = COLORS.Border
     cStroke.Thickness = 1
-    cStroke.Transparency = 0.4
+    cStroke.Transparency = 0.45
 
     local iconBox = Instance.new("Frame")
-    iconBox.Size = UDim2.new(0, 34, 0, 34)
-    iconBox.Position = UDim2.new(0, 14, 0.5, -17)
+    iconBox.Size = UDim2.new(0, 28, 0, 28)
+    iconBox.Position = UDim2.new(0, 10, 0.5, -14)
     iconBox.BackgroundColor3 = COLORS.Sidebar
     iconBox.BorderSizePixel = 0
     iconBox.Parent = card
-    Instance.new("UICorner", iconBox).CornerRadius = UDim.new(0, 8)
-    local ic = makeIcon(iconBox, icon or "➜", 18, COLORS.Text)
-    ic.Position = UDim2.new(0.5, -10, 0.5, -10)
+    Instance.new("UICorner", iconBox).CornerRadius = UDim.new(0, 6)
+
+    local ic = Instance.new("TextLabel")
+    ic.Size = UDim2.new(1, 0, 1, 0)
+    ic.BackgroundTransparency = 1
+    ic.Text = icon or "➜"
+    ic.TextColor3 = COLORS.Text
+    ic.TextSize = 14
+    ic.Font = Enum.Font.GothamBold
+    ic.Parent = iconBox
 
     local tLbl = Instance.new("TextLabel")
-    tLbl.Size = UDim2.new(1, -110, 0, 18)
-    tLbl.Position = UDim2.new(0, 60, 0, 10)
+    tLbl.Size = UDim2.new(1, -90, 0, 15)
+    tLbl.Position = UDim2.new(0, 46, 0, 7)
     tLbl.BackgroundTransparency = 1
     tLbl.Text = title
     tLbl.TextColor3 = COLORS.Text
-    tLbl.TextSize = 13
+    tLbl.TextSize = 12
     tLbl.Font = Enum.Font.GothamBold
     tLbl.TextXAlignment = Enum.TextXAlignment.Left
     tLbl.Parent = card
 
     local dLbl = Instance.new("TextLabel")
-    dLbl.Size = UDim2.new(1, -110, 0, 14)
-    dLbl.Position = UDim2.new(0, 60, 0, 28)
+    dLbl.Size = UDim2.new(1, -90, 0, 12)
+    dLbl.Position = UDim2.new(0, 46, 0, 22)
     dLbl.BackgroundTransparency = 1
     dLbl.Text = desc or ""
     dLbl.TextColor3 = COLORS.TextDim
-    dLbl.TextSize = 11
+    dLbl.TextSize = 10
     dLbl.Font = Enum.Font.Gotham
     dLbl.TextXAlignment = Enum.TextXAlignment.Left
+    dLbl.TextTruncate = Enum.TextTruncate.AtEnd
     dLbl.Parent = card
 
     local arrow = Instance.new("TextLabel")
-    arrow.Size = UDim2.new(0, 24, 0, 24)
-    arrow.Position = UDim2.new(1, -38, 0.5, -12)
+    arrow.Size = UDim2.new(0, 20, 0, 20)
+    arrow.Position = UDim2.new(1, -30, 0.5, -10)
     arrow.BackgroundTransparency = 1
     arrow.Text = "›"
     arrow.TextColor3 = COLORS.Red
-    arrow.TextSize = 22
+    arrow.TextSize = 18
     arrow.Font = Enum.Font.GothamBold
     arrow.Parent = card
 
@@ -1634,92 +1632,89 @@ local function createActionRow(parent, icon, title, desc, cb)
     return card
 end
 
--- Header của nhóm (giống chữ đỏ "Combat" / "Di Chuyển" trong ảnh)
 local function createSectionHeader(parent, icon, title)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 28)
+    row.Size = UDim2.new(1, 0, 0, 22)
     row.BackgroundTransparency = 1
     row.Parent = parent
 
     local ic = Instance.new("TextLabel")
-    ic.Size = UDim2.new(0, 22, 0, 22)
-    ic.Position = UDim2.new(0, 4, 0.5, -11)
+    ic.Size = UDim2.new(0, 18, 0, 18)
+    ic.Position = UDim2.new(0, 2, 0.5, -9)
     ic.BackgroundTransparency = 1
     ic.Text = icon
     ic.TextColor3 = COLORS.Red
-    ic.TextSize = 18
+    ic.TextSize = 14
     ic.Font = Enum.Font.GothamBold
     ic.Parent = row
 
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -34, 1, 0)
-    lbl.Position = UDim2.new(0, 30, 0, 0)
+    lbl.Size = UDim2.new(1, -26, 1, 0)
+    lbl.Position = UDim2.new(0, 24, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = title
     lbl.TextColor3 = COLORS.Red
-    lbl.TextSize = 15
+    lbl.TextSize = 13
     lbl.Font = Enum.Font.GothamBold
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Parent = row
     return row
 end
 
--- Banner chào mừng (giống ảnh)
 local function createWelcomeBanner(parent)
     local banner = Instance.new("Frame")
-    banner.Size = UDim2.new(1, 0, 0, 74)
+    banner.Size = UDim2.new(1, 0, 0, 56)
     banner.BackgroundColor3 = Color3.fromRGB(26, 16, 20)
     banner.BorderSizePixel = 0
     banner.Parent = parent
-    Instance.new("UICorner", banner).CornerRadius = UDim.new(0, 10)
+    Instance.new("UICorner", banner).CornerRadius = UDim.new(0, 8)
     local bStroke = Instance.new("UIStroke", banner)
     bStroke.Color = COLORS.Red
-    bStroke.Thickness = 1.2
-    bStroke.Transparency = 0.35
+    bStroke.Thickness = 1
+    bStroke.Transparency = 0.4
 
-    -- Vạch chéo đỏ trang trí bên phải
     local stripes = Instance.new("Frame")
-    stripes.Size = UDim2.new(0, 130, 1, 0)
-    stripes.Position = UDim2.new(1, -130, 0, 0)
+    stripes.Size = UDim2.new(0, 90, 1, 0)
+    stripes.Position = UDim2.new(1, -90, 0, 0)
     stripes.BackgroundTransparency = 1
     stripes.Parent = banner
     for i = 1, 3 do
         local s = Instance.new("Frame")
-        s.Size = UDim2.new(0, 26, 1.3, 0)
-        s.Position = UDim2.new(0, 20 + (i - 1) * 32, -0.15, 0)
+        s.Size = UDim2.new(0, 18, 1.4, 0)
+        s.Position = UDim2.new(0, 10 + (i - 1) * 22, -0.2, 0)
         s.BackgroundColor3 = COLORS.Red
-        s.BackgroundTransparency = 0.15 + (i - 1) * 0.15
+        s.BackgroundTransparency = 0.2 + (i - 1) * 0.15
         s.BorderSizePixel = 0
         s.Rotation = 20
         s.Parent = stripes
     end
 
     local crown = Instance.new("TextLabel")
-    crown.Size = UDim2.new(0, 42, 0, 42)
-    crown.Position = UDim2.new(0, 16, 0.5, -21)
+    crown.Size = UDim2.new(0, 32, 0, 32)
+    crown.Position = UDim2.new(0, 10, 0.5, -16)
     crown.BackgroundTransparency = 1
     crown.Text = "👑"
-    crown.TextSize = 30
+    crown.TextSize = 22
     crown.Parent = banner
 
     local t = Instance.new("TextLabel")
-    t.Size = UDim2.new(1, -90, 0, 20)
-    t.Position = UDim2.new(0, 66, 0, 14)
+    t.Size = UDim2.new(1, -60, 0, 16)
+    t.Position = UDim2.new(0, 48, 0, 10)
     t.BackgroundTransparency = 1
     t.Text = "Chào mừng đến với ngphu Hub!"
     t.TextColor3 = COLORS.Text
-    t.TextSize = 15
+    t.TextSize = 12
     t.Font = Enum.Font.GothamBold
     t.TextXAlignment = Enum.TextXAlignment.Left
     t.Parent = banner
 
     local d = Instance.new("TextLabel")
-    d.Size = UDim2.new(1, -90, 0, 16)
-    d.Position = UDim2.new(0, 66, 0, 38)
+    d.Size = UDim2.new(1, -60, 0, 13)
+    d.Position = UDim2.new(0, 48, 0, 29)
     d.BackgroundTransparency = 1
     d.Text = "Sử dụng menu để trải nghiệm game tốt hơn nhé!"
     d.TextColor3 = COLORS.TextDim
-    d.TextSize = 12
+    d.TextSize = 10
     d.Font = Enum.Font.Gotham
     d.TextXAlignment = Enum.TextXAlignment.Left
     d.Parent = banner
@@ -1735,15 +1730,14 @@ local function buildUI()
     MenuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     MenuGui.Parent = PlayerGui
 
-    -- Nút tròn "N" mở/ẩn menu
     local NBtn = Instance.new("TextButton")
     NBtn.Name = "NBtn"
-    NBtn.Size = UDim2.new(0, 46, 0, 46)
-    NBtn.Position = UDim2.new(0, 16, 0, 120)
+    NBtn.Size = UDim2.new(0, 40, 0, 40)
+    NBtn.Position = UDim2.new(0, 14, 0, 120)
     NBtn.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
     NBtn.Text = "N"
     NBtn.TextColor3 = Color3.fromRGB(255, 55, 55)
-    NBtn.TextSize = 24
+    NBtn.TextSize = 20
     NBtn.Font = Enum.Font.GothamBlack
     NBtn.AutoButtonColor = false
     NBtn.Active = true
@@ -1753,81 +1747,82 @@ local function buildUI()
     nStroke.Color = Color3.fromRGB(255, 45, 45)
     nStroke.Thickness = 2
 
-    -- ===== KHUNG CHÍNH (giống ảnh: ngang rộng, chia sidebar + content) =====
+    -- Kích thước chuẩn vừa màn hình điện thoại (tỉ lệ giống ảnh mẫu: ~1.76)
+    local PANEL_W = 560
+    local PANEL_H = 320
+
     MainPanel = Instance.new("Frame")
     MainPanel.Name = "MainPanel"
-    MainPanel.Size = UDim2.new(0, 780, 0, 440)
-    MainPanel.Position = UDim2.new(0.5, -390, 0.5, -220)
+    MainPanel.Size = UDim2.new(0, PANEL_W, 0, PANEL_H)
+    MainPanel.Position = UDim2.new(0.5, -PANEL_W / 2, 0.5, -PANEL_H / 2)
     MainPanel.BackgroundColor3 = COLORS.Bg
     MainPanel.BorderSizePixel = 0
     MainPanel.Visible = false
     MainPanel.Active = true
     MainPanel.Parent = MenuGui
-    Instance.new("UICorner", MainPanel).CornerRadius = UDim.new(0, 14)
+    Instance.new("UICorner", MainPanel).CornerRadius = UDim.new(0, 12)
     local mStroke = Instance.new("UIStroke", MainPanel)
     mStroke.Color = COLORS.Red
     mStroke.Thickness = 1.2
-    mStroke.Transparency = 0.25
+    mStroke.Transparency = 0.3
 
-    -- ===== SIDEBAR BÊN TRÁI =====
+    -- ===== SIDEBAR =====
+    local SIDEBAR_W = 140
     local Sidebar = Instance.new("Frame")
-    Sidebar.Size = UDim2.new(0, 190, 1, 0)
+    Sidebar.Size = UDim2.new(0, SIDEBAR_W, 1, 0)
     Sidebar.BackgroundColor3 = COLORS.Sidebar
     Sidebar.BorderSizePixel = 0
     Sidebar.Parent = MainPanel
-    Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 14)
+    Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 12)
 
-    -- Divider dọc
     local div = Instance.new("Frame")
-    div.Size = UDim2.new(0, 1, 1, -20)
-    div.Position = UDim2.new(1, 0, 0, 10)
+    div.Size = UDim2.new(0, 1, 1, -16)
+    div.Position = UDim2.new(1, 0, 0, 8)
     div.BackgroundColor3 = COLORS.Border
     div.BorderSizePixel = 0
     div.Parent = Sidebar
 
-    -- Logo ngphu Hub
     local logoRow = Instance.new("Frame")
-    logoRow.Size = UDim2.new(1, -20, 0, 54)
-    logoRow.Position = UDim2.new(0, 10, 0, 10)
+    logoRow.Size = UDim2.new(1, -16, 0, 40)
+    logoRow.Position = UDim2.new(0, 8, 0, 8)
     logoRow.BackgroundTransparency = 1
     logoRow.Parent = Sidebar
 
     local logoN = Instance.new("TextLabel")
-    logoN.Size = UDim2.new(0, 44, 0, 44)
-    logoN.Position = UDim2.new(0, 4, 0, 5)
+    logoN.Size = UDim2.new(0, 32, 0, 32)
+    logoN.Position = UDim2.new(0, 2, 0, 4)
     logoN.BackgroundTransparency = 1
     logoN.Text = "N"
     logoN.TextColor3 = COLORS.Red
-    logoN.TextSize = 40
+    logoN.TextSize = 28
     logoN.Font = Enum.Font.GothamBlack
     logoN.Parent = logoRow
 
     local logoTitle = Instance.new("TextLabel")
-    logoTitle.Size = UDim2.new(1, -52, 0, 22)
-    logoTitle.Position = UDim2.new(0, 52, 0, 6)
+    logoTitle.Size = UDim2.new(1, -38, 0, 16)
+    logoTitle.Position = UDim2.new(0, 38, 0, 4)
     logoTitle.BackgroundTransparency = 1
     logoTitle.RichText = true
     logoTitle.Text = "<font color='#FFFFFF'>ngphu </font><font color='#E1232D'>Hub</font>"
-    logoTitle.TextSize = 18
+    logoTitle.TextSize = 13
     logoTitle.Font = Enum.Font.GothamBold
     logoTitle.TextXAlignment = Enum.TextXAlignment.Left
     logoTitle.Parent = logoRow
 
     local logoSub = Instance.new("TextLabel")
-    logoSub.Size = UDim2.new(1, -52, 0, 14)
-    logoSub.Position = UDim2.new(0, 52, 0, 27)
+    logoSub.Size = UDim2.new(1, -38, 0, 11)
+    logoSub.Position = UDim2.new(0, 38, 0, 20)
     logoSub.BackgroundTransparency = 1
     logoSub.Text = "Play Better. Enjoy More."
     logoSub.TextColor3 = COLORS.TextDim
-    logoSub.TextSize = 10
+    logoSub.TextSize = 8
     logoSub.Font = Enum.Font.Gotham
     logoSub.TextXAlignment = Enum.TextXAlignment.Left
     logoSub.Parent = logoRow
 
-    -- Danh sách mục bên trái (dùng Scroll nhẹ phòng khi màn nhỏ)
     local NavScroll = Instance.new("ScrollingFrame")
-    NavScroll.Size = UDim2.new(1, -12, 1, -150)
-    NavScroll.Position = UDim2.new(0, 6, 0, 74)
+    NavScroll.Size = UDim2.new(1, -10, 1, -104)
+    NavScroll.Position = UDim2.new(0, 5, 0, 52)
     NavScroll.BackgroundTransparency = 1
     NavScroll.BorderSizePixel = 0
     NavScroll.ScrollBarThickness = 0
@@ -1835,26 +1830,25 @@ local function buildUI()
     NavScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     NavScroll.Parent = Sidebar
     local navLayout = Instance.new("UIListLayout")
-    navLayout.Padding = UDim.new(0, 4)
+    navLayout.Padding = UDim.new(0, 3)
     navLayout.SortOrder = Enum.SortOrder.LayoutOrder
     navLayout.Parent = NavScroll
 
-    -- Card user dưới cùng
     local userCard = Instance.new("Frame")
-    userCard.Size = UDim2.new(1, -20, 0, 50)
-    userCard.Position = UDim2.new(0, 10, 1, -60)
+    userCard.Size = UDim2.new(1, -16, 0, 38)
+    userCard.Position = UDim2.new(0, 8, 1, -46)
     userCard.BackgroundColor3 = COLORS.Card
     userCard.BorderSizePixel = 0
     userCard.Parent = Sidebar
-    Instance.new("UICorner", userCard).CornerRadius = UDim.new(0, 10)
+    Instance.new("UICorner", userCard).CornerRadius = UDim.new(0, 8)
     local uStroke = Instance.new("UIStroke", userCard)
     uStroke.Color = COLORS.Border
     uStroke.Thickness = 1
-    uStroke.Transparency = 0.4
+    uStroke.Transparency = 0.45
 
     local avatar = Instance.new("Frame")
-    avatar.Size = UDim2.new(0, 34, 0, 34)
-    avatar.Position = UDim2.new(0, 10, 0.5, -17)
+    avatar.Size = UDim2.new(0, 26, 0, 26)
+    avatar.Position = UDim2.new(0, 8, 0.5, -13)
     avatar.BackgroundColor3 = COLORS.Sidebar
     avatar.BorderSizePixel = 0
     avatar.Parent = userCard
@@ -1868,79 +1862,77 @@ local function buildUI()
     avTxt.BackgroundTransparency = 1
     avTxt.Text = "N"
     avTxt.TextColor3 = COLORS.Red
-    avTxt.TextSize = 16
+    avTxt.TextSize = 12
     avTxt.Font = Enum.Font.GothamBlack
     avTxt.Parent = avatar
 
     local uName = Instance.new("TextLabel")
-    uName.Size = UDim2.new(1, -60, 0, 16)
-    uName.Position = UDim2.new(0, 52, 0, 8)
+    uName.Size = UDim2.new(1, -44, 0, 12)
+    uName.Position = UDim2.new(0, 40, 0, 5)
     uName.BackgroundTransparency = 1
     uName.Text = "ngphu"
     uName.TextColor3 = COLORS.Text
-    uName.TextSize = 12
+    uName.TextSize = 10
     uName.Font = Enum.Font.GothamBold
     uName.TextXAlignment = Enum.TextXAlignment.Left
     uName.Parent = userCard
 
     local statusDot = Instance.new("Frame")
-    statusDot.Size = UDim2.new(0, 8, 0, 8)
-    statusDot.Position = UDim2.new(0, 52, 0, 32)
+    statusDot.Size = UDim2.new(0, 6, 0, 6)
+    statusDot.Position = UDim2.new(0, 40, 0, 23)
     statusDot.BackgroundColor3 = COLORS.Green
     statusDot.BorderSizePixel = 0
     statusDot.Parent = userCard
     Instance.new("UICorner", statusDot).CornerRadius = UDim.new(1, 0)
 
     local uStatus = Instance.new("TextLabel")
-    uStatus.Size = UDim2.new(1, -70, 0, 14)
-    uStatus.Position = UDim2.new(0, 66, 0, 29)
+    uStatus.Size = UDim2.new(1, -52, 0, 10)
+    uStatus.Position = UDim2.new(0, 50, 0, 20)
     uStatus.BackgroundTransparency = 1
     uStatus.Text = "Online"
     uStatus.TextColor3 = COLORS.Green
-    uStatus.TextSize = 10
+    uStatus.TextSize = 9
     uStatus.Font = Enum.Font.Gotham
     uStatus.TextXAlignment = Enum.TextXAlignment.Left
     uStatus.Parent = userCard
 
-    -- ===== KHU VỰC NỘI DUNG BÊN PHẢI =====
+    -- ===== CONTENT AREA =====
     local ContentArea = Instance.new("Frame")
-    ContentArea.Size = UDim2.new(1, -200, 1, -20)
-    ContentArea.Position = UDim2.new(0, 195, 0, 10)
+    ContentArea.Size = UDim2.new(1, -(SIDEBAR_W + 12), 1, -16)
+    ContentArea.Position = UDim2.new(0, SIDEBAR_W + 6, 0, 8)
     ContentArea.BackgroundTransparency = 1
     ContentArea.Parent = MainPanel
 
-    -- Nút Min / Close góc trên phải
     local MinBtn = Instance.new("TextButton")
-    MinBtn.Size = UDim2.new(0, 28, 0, 28)
-    MinBtn.Position = UDim2.new(1, -66, 0, 6)
-    MinBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    MinBtn.Size = UDim2.new(0, 24, 0, 24)
+    MinBtn.Position = UDim2.new(1, -56, 0, 4)
+    MinBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
     MinBtn.Text = "—"
     MinBtn.TextColor3 = COLORS.Text
-    MinBtn.TextSize = 14
+    MinBtn.TextSize = 12
     MinBtn.Font = Enum.Font.GothamBold
     MinBtn.AutoButtonColor = false
     MinBtn.Parent = ContentArea
-    Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+    Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 5)
 
     local CloseBtn = Instance.new("TextButton")
-    CloseBtn.Size = UDim2.new(0, 28, 0, 28)
-    CloseBtn.Position = UDim2.new(1, -34, 0, 6)
-    CloseBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    CloseBtn.Size = UDim2.new(0, 24, 0, 24)
+    CloseBtn.Position = UDim2.new(1, -28, 0, 4)
+    CloseBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
     CloseBtn.Text = "✕"
     CloseBtn.TextColor3 = COLORS.Text
-    CloseBtn.TextSize = 14
+    CloseBtn.TextSize = 12
     CloseBtn.Font = Enum.Font.GothamBold
     CloseBtn.AutoButtonColor = false
     CloseBtn.Parent = ContentArea
-    Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+    Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 5)
 
     MinBtn.MouseButton1Click:Connect(function() MainPanel.Visible = false end)
     CloseBtn.MouseButton1Click:Connect(function() MainPanel.Visible = false end)
 
-    -- Vùng trang nội dung
     local PageScroll = Instance.new("ScrollingFrame")
-    PageScroll.Size = UDim2.new(1, 0, 1, -44)
-    PageScroll.Position = UDim2.new(0, 0, 0, 40)
+    PageScroll.Size = UDim2.new(1, 0, 1, -34)
+    PageScroll.Position = UDim2.new(0, 0, 0, 30)
     PageScroll.BackgroundTransparency = 1
     PageScroll.BorderSizePixel = 0
     PageScroll.ScrollBarThickness = 3
@@ -1951,7 +1943,7 @@ local function buildUI()
     PageScroll.Parent = ContentArea
 
     local PageLayout = Instance.new("UIListLayout")
-    PageLayout.Padding = UDim.new(0, 8)
+    PageLayout.Padding = UDim.new(0, 5)
     PageLayout.SortOrder = Enum.SortOrder.LayoutOrder
     PageLayout.Parent = PageScroll
 
@@ -1964,20 +1956,16 @@ local function buildUI()
         p.BackgroundTransparency = 1
         p.Visible = false
         p.Parent = PageScroll
-
         local l = Instance.new("UIListLayout")
-        l.Padding = UDim.new(0, 8)
+        l.Padding = UDim.new(0, 5)
         l.SortOrder = Enum.SortOrder.LayoutOrder
         l.Parent = p
         Pages[name] = p
         return p
     end
 
-    local currentTab = nil
     local navButtons = {}
-
     local function setTab(tabName)
-        currentTab = tabName
         for name, page in pairs(Pages) do
             page.Visible = (name == tabName)
         end
@@ -1995,37 +1983,37 @@ local function buildUI()
 
     local function addNavItem(tabName, icon, label)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -8, 0, 34)
+        btn.Size = UDim2.new(1, -6, 0, 26)
         btn.BackgroundColor3 = COLORS.RedSoft
         btn.BackgroundTransparency = 1
         btn.BorderSizePixel = 0
         btn.Text = ""
         btn.AutoButtonColor = false
         btn.Parent = NavScroll
-        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
         local stroke = Instance.new("UIStroke", btn)
         stroke.Color = COLORS.Border
         stroke.Thickness = 1
         stroke.Transparency = 0.75
 
         local ic = Instance.new("TextLabel")
-        ic.Size = UDim2.new(0, 26, 1, 0)
-        ic.Position = UDim2.new(0, 6, 0, 0)
+        ic.Size = UDim2.new(0, 22, 1, 0)
+        ic.Position = UDim2.new(0, 4, 0, 0)
         ic.BackgroundTransparency = 1
         ic.Text = icon
         ic.TextColor3 = COLORS.TextDim
-        ic.TextSize = 16
+        ic.TextSize = 12
         ic.Font = Enum.Font.GothamBold
         ic.TextXAlignment = Enum.TextXAlignment.Center
         ic.Parent = btn
 
         local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -38, 1, 0)
-        lbl.Position = UDim2.new(0, 36, 0, 0)
+        lbl.Size = UDim2.new(1, -30, 1, 0)
+        lbl.Position = UDim2.new(0, 28, 0, 0)
         lbl.BackgroundTransparency = 1
         lbl.Text = label
         lbl.TextColor3 = COLORS.TextDim
-        lbl.TextSize = 12
+        lbl.TextSize = 10
         lbl.Font = Enum.Font.GothamBold
         lbl.TextXAlignment = Enum.TextXAlignment.Left
         lbl.Parent = btn
@@ -2037,11 +2025,8 @@ local function buildUI()
         return btn
     end
 
-    -- =====================================================
-    -- TẠO CÁC TRANG THEO CÁC MỤC TRONG ẢNH
-    -- =====================================================
-
-    -- 1. TRANG CHỦ (banner + Combat + Di Chuyển giống ảnh)
+    -- ===== PAGES =====
+    -- 1. TRANG CHỦ
     local HomePage = createPage("home")
     createWelcomeBanner(HomePage)
 
@@ -2057,20 +2042,16 @@ local function buildUI()
     end)
 
     createSectionHeader(HomePage, "🏃", "Di Chuyển")
-    createToggleRow(HomePage, "👟", "Fly", "Bay tự do trong game", false, function(v)
-        -- tính năng chờ cập nhật
-    end)
+    createToggleRow(HomePage, "👟", "Fly", "Bay tự do trong game", false, function(v) end)
     createToggleRow(HomePage, "⏱", "Speed", "Tăng tốc độ di chuyển", Config.SpeedEnabled, function(v)
         Config.SpeedEnabled = v
     end)
 
-    -- 2. COMBAT (Các thử + Auto Farm + Camera Lock + FOV)
+    -- 2. COMBAT
     local CombatPage = createPage("combat")
     createSectionHeader(CombatPage, "⚔", "Combat")
 
-    createToggleRow(CombatPage, "🎯", "Camera Lock", "Luôn aim vào player gần nhất (nhả khi chạm nửa phải)", true, function(v)
-        -- Camera lock luôn bật theo cơ chế mới, đây chỉ để hiển thị
-    end)
+    createToggleRow(CombatPage, "🎯", "Camera Lock", "Luôn aim vào player gần nhất (nhả khi chạm nửa phải)", true, function(v) end)
     createSliderRow(CombatPage, "◎", "Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
         Config.AimbotFOV = v
         updateFOVCircle()
@@ -2112,46 +2093,46 @@ local function buildUI()
         Config.RequirePvP = v
     end)
 
-    -- 3. PVP / CÁC THỬ (bỏ trống chờ update)
+    -- 3. PVP (bỏ trống)
     local PvPPage = createPage("pvp")
     createSectionHeader(PvPPage, "🥊", "PvP - Các Thử")
     local emptyPvP = Instance.new("TextLabel")
-    emptyPvP.Size = UDim2.new(1, 0, 0, 80)
+    emptyPvP.Size = UDim2.new(1, 0, 0, 64)
     emptyPvP.BackgroundColor3 = COLORS.Card
     emptyPvP.Text = "Chưa có tính năng PvP.\nSẽ được cập nhật trong phiên bản sau!"
     emptyPvP.TextColor3 = COLORS.TextDim
-    emptyPvP.TextSize = 12
+    emptyPvP.TextSize = 10
     emptyPvP.Font = Enum.Font.Gotham
     emptyPvP.Parent = PvPPage
-    Instance.new("UICorner", emptyPvP).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", emptyPvP).CornerRadius = UDim.new(0, 7)
 
-    -- 4. DI CHUYỂN (bỏ trống chờ update)
+    -- 4. DI CHUYỂN (bỏ trống)
     local MovePage = createPage("move")
     createSectionHeader(MovePage, "🏃", "Di Chuyển")
     local emptyMove = Instance.new("TextLabel")
-    emptyMove.Size = UDim2.new(1, 0, 0, 80)
+    emptyMove.Size = UDim2.new(1, 0, 0, 64)
     emptyMove.BackgroundColor3 = COLORS.Card
     emptyMove.Text = "Chưa có tính năng di chuyển.\nSẽ cập nhật sau!"
     emptyMove.TextColor3 = COLORS.TextDim
-    emptyMove.TextSize = 12
+    emptyMove.TextSize = 10
     emptyMove.Font = Enum.Font.Gotham
     emptyMove.Parent = MovePage
-    Instance.new("UICorner", emptyMove).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", emptyMove).CornerRadius = UDim.new(0, 7)
 
-    -- 5. MISC (bỏ trống chờ update)
+    -- 5. MISC (bỏ trống)
     local MiscPage = createPage("misc")
     createSectionHeader(MiscPage, "⚙", "Misc")
     local emptyMisc = Instance.new("TextLabel")
-    emptyMisc.Size = UDim2.new(1, 0, 0, 80)
+    emptyMisc.Size = UDim2.new(1, 0, 0, 64)
     emptyMisc.BackgroundColor3 = COLORS.Card
     emptyMisc.Text = "Chưa có tính năng Misc.\nSẽ cập nhật sau!"
     emptyMisc.TextColor3 = COLORS.TextDim
-    emptyMisc.TextSize = 12
+    emptyMisc.TextSize = 10
     emptyMisc.Font = Enum.Font.Gotham
     emptyMisc.Parent = MiscPage
-    Instance.new("UICorner", emptyMisc).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", emptyMisc).CornerRadius = UDim.new(0, 7)
 
-    -- 6. VISUAL (ESP / Box / Skeleton / Line / FOV Circle)
+    -- 6. VISUAL
     local VisualPage = createPage("visual")
     createSectionHeader(VisualPage, "👁", "Visual - ESP")
     createToggleRow(VisualPage, "📦", "ESP", "Bật/tắt toàn bộ ESP", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
@@ -2167,20 +2148,20 @@ local function buildUI()
         Config.ESPOnlyInFOV = v
     end)
 
-    -- 7. PLAYER (bỏ trống chờ update)
+    -- 7. PLAYER (bỏ trống)
     local PlayerPage = createPage("player")
     createSectionHeader(PlayerPage, "👤", "Player")
     local emptyPlayer = Instance.new("TextLabel")
-    emptyPlayer.Size = UDim2.new(1, 0, 0, 80)
+    emptyPlayer.Size = UDim2.new(1, 0, 0, 64)
     emptyPlayer.BackgroundColor3 = COLORS.Card
     emptyPlayer.Text = "Chưa có tính năng Player.\nSẽ cập nhật sau!"
     emptyPlayer.TextColor3 = COLORS.TextDim
-    emptyPlayer.TextSize = 12
+    emptyPlayer.TextSize = 10
     emptyPlayer.Font = Enum.Font.Gotham
     emptyPlayer.Parent = PlayerPage
-    Instance.new("UICorner", emptyPlayer).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", emptyPlayer).CornerRadius = UDim.new(0, 7)
 
-    -- 8. GAME (Teleport All Đảo + Lưu config)
+    -- 8. GAME
     local GamePage = createPage("game")
     createSectionHeader(GamePage, "🎮", "Game")
     createActionRow(GamePage, "🌍", "Teleport All Đảo", "Mở bảng chọn đảo để dịch chuyển nhanh", function()
@@ -2197,29 +2178,29 @@ local function buildUI()
         MainPanel.Visible = false
     end)
 
-    -- 9. THÔNG TIN (bỏ trống chờ update)
+    -- 9. THÔNG TIN
     local InfoPage = createPage("info")
     createSectionHeader(InfoPage, "ℹ", "Thông Tin")
     local infoLbl = Instance.new("TextLabel")
-    infoLbl.Size = UDim2.new(1, 0, 0, 110)
+    infoLbl.Size = UDim2.new(1, 0, 0, 88)
     infoLbl.BackgroundColor3 = COLORS.Card
     infoLbl.RichText = true
     infoLbl.Text = string.format(
-        "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n\n" ..
-        "• Camera Lock: chỉ nhả khi chạm/xoay nửa phải màn hình\n" ..
+        "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
+        "• Camera Lock: nhả khi chạm/xoay nửa phải\n" ..
         "• ESP: Box / Skeleton / Snapline / Level / Đảo\n" ..
         "• Auto Farm Candy: TP 4 đảo, tự cầm kiếm\n" ..
         "• Các mục khác đang chờ cập nhật...",
         VERSION
     )
     infoLbl.TextColor3 = COLORS.Text
-    infoLbl.TextSize = 12
+    infoLbl.TextSize = 10
     infoLbl.Font = Enum.Font.Gotham
     infoLbl.TextWrapped = true
     infoLbl.Parent = InfoPage
-    Instance.new("UICorner", infoLbl).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", infoLbl).CornerRadius = UDim.new(0, 7)
 
-    -- ===== NAV ITEMS (đúng thứ tự trong ảnh) =====
+    -- NAV ITEMS
     addNavItem("home",   "🏠", "Trang Chủ")
     addNavItem("combat", "⚔", "Combat")
     addNavItem("pvp",    "🥊", "PvP")
@@ -2231,8 +2212,7 @@ local function buildUI()
     addNavItem("info",   "ℹ", "Thông Tin")
 
     setTab("home")
-
-    makeDrag(LogoRow or logoRow, MainPanel)
+    makeDrag(logoRow, MainPanel)
 
     -- Nút N kéo + toggle
     local dragN, startN, targetN = false, nil, nil
@@ -2270,11 +2250,11 @@ local function buildUI()
         end
     end)
 
-    -- ===== TELEPORT SUB-MENU (giữ nguyên chức năng) =====
+    -- ===== TELEPORT SUB-MENU =====
     TPMenu = Instance.new("Frame")
     TPMenu.Name = "TPMenu"
-    TPMenu.Size = UDim2.new(0, 250, 0, 460)
-    TPMenu.Position = UDim2.new(0.5, 160, 0.5, -230)
+    TPMenu.Size = UDim2.new(0, 210, 0, 360)
+    TPMenu.Position = UDim2.new(0.5, 150, 0.5, -180)
     TPMenu.BackgroundColor3 = COLORS.Bg
     TPMenu.BorderSizePixel = 0
     TPMenu.Visible = false
@@ -2287,7 +2267,7 @@ local function buildUI()
     tpStroke.Transparency = 0.3
 
     local TPHeader = Instance.new("Frame")
-    TPHeader.Size = UDim2.new(1, 0, 0, 36)
+    TPHeader.Size = UDim2.new(1, 0, 0, 30)
     TPHeader.BackgroundColor3 = COLORS.Sidebar
     TPHeader.BorderSizePixel = 0
     TPHeader.Active = true
@@ -2295,65 +2275,65 @@ local function buildUI()
     Instance.new("UICorner", TPHeader).CornerRadius = UDim.new(0, 10)
 
     local TPTitle = Instance.new("TextLabel")
-    TPTitle.Size = UDim2.new(1, -44, 1, 0)
-    TPTitle.Position = UDim2.new(0, 10, 0, 0)
+    TPTitle.Size = UDim2.new(1, -38, 1, 0)
+    TPTitle.Position = UDim2.new(0, 8, 0, 0)
     TPTitle.BackgroundTransparency = 1
     TPTitle.Text = "TELEPORT ALL ĐẢO"
     TPTitle.TextColor3 = COLORS.Red
-    TPTitle.TextSize = 13
+    TPTitle.TextSize = 11
     TPTitle.Font = Enum.Font.GothamBold
     TPTitle.TextXAlignment = Enum.TextXAlignment.Left
     TPTitle.Parent = TPHeader
 
     local TPClose = Instance.new("TextButton")
-    TPClose.Size = UDim2.new(0, 28, 0, 28)
-    TPClose.Position = UDim2.new(1, -34, 0, 4)
-    TPClose.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+    TPClose.Size = UDim2.new(0, 22, 0, 22)
+    TPClose.Position = UDim2.new(1, -26, 0, 4)
+    TPClose.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
     TPClose.Text = "✕"
     TPClose.TextColor3 = COLORS.Text
-    TPClose.TextSize = 14
+    TPClose.TextSize = 12
     TPClose.Font = Enum.Font.GothamBold
     TPClose.AutoButtonColor = false
     TPClose.Parent = TPHeader
-    Instance.new("UICorner", TPClose).CornerRadius = UDim.new(0, 6)
+    Instance.new("UICorner", TPClose).CornerRadius = UDim.new(0, 5)
 
     local TPScroll = Instance.new("ScrollingFrame")
-    TPScroll.Size = UDim2.new(1, -8, 1, -44)
-    TPScroll.Position = UDim2.new(0, 4, 0, 40)
+    TPScroll.Size = UDim2.new(1, -6, 1, -36)
+    TPScroll.Position = UDim2.new(0, 3, 0, 34)
     TPScroll.BackgroundTransparency = 1
     TPScroll.BorderSizePixel = 0
-    TPScroll.ScrollBarThickness = 4
+    TPScroll.ScrollBarThickness = 3
     TPScroll.ScrollBarImageColor3 = COLORS.Red
     TPScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
     TPScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     TPScroll.Parent = TPMenu
 
     local TPLayout = Instance.new("UIListLayout")
-    TPLayout.Padding = UDim.new(0, 4)
+    TPLayout.Padding = UDim.new(0, 3)
     TPLayout.SortOrder = Enum.SortOrder.LayoutOrder
     TPLayout.Parent = TPScroll
 
     local function addTPItem(text, color, cb)
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -8, 0, 28)
+        btn.Size = UDim2.new(1, -6, 0, 24)
         btn.BackgroundColor3 = color
         btn.Text = text
         btn.TextColor3 = COLORS.Text
-        btn.TextSize = 11
+        btn.TextSize = 10
         btn.Font = Enum.Font.Gotham
         btn.AutoButtonColor = false
         btn.Parent = TPScroll
-        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
         btn.MouseButton1Click:Connect(cb)
     end
 
     local function addTPLabel(text, color)
         local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -8, 0, 20)
+        lbl.Size = UDim2.new(1, -6, 0, 16)
         lbl.BackgroundTransparency = 1
         lbl.Text = text
         lbl.TextColor3 = color or COLORS.Red
-        lbl.TextSize = 10
+        lbl.TextSize = 9
         lbl.Font = Enum.Font.GothamBold
         lbl.Parent = TPScroll
     end
@@ -2407,5 +2387,5 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Giao diện mới: Trang Chủ / Combat / PvP / Di Chuyển / Misc / Visual / Player / Game / Thông Tin")
-print("   - Camera Lock chỉ nhả khi chạm/xoay nửa phải màn hình")
+print("   - Menu thu gọn 560x320 vừa màn hình điện thoại")
+print("   - Camera Lock chỉ nhả khi chạm/xoay nửa phải")
