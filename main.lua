@@ -1,11 +1,11 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V22.2 - FIX CAMERA LOCK THEO NHÂN VẬT
+    🛠️ NGPHU HUB V22.3 - CAMERA LOCK LOGIC V16.4 + V20 ESP
     ========================================================
-    - Camera lock hướng về player gần nhất trong 1 đảo + vòng FOV
-    - Camera bám theo nhân vật, không đóng băng 1 chỗ
-    - Nhả camera khi giữ màn hình
-    - Giữ nguyên ESP Box/Skeleton/Snapline V20, Level/PvP, Menu, TP
+    - Camera Lock giống V16.4: bám nhân vật, hướng về player gần
+      nhất trong vòng FOV & 1 đảo, nhả khi giữ màn hình
+    - Aim & click target như V16.4
+    - Giữ nguyên ESP Box/Skeleton/Snapline, Level/PvP, Menu, TP
     ========================================================
 ]]
 
@@ -14,6 +14,9 @@ local Workspace        = game:GetService("Workspace")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage= game:GetService("ReplicatedStorage")
+
+local VirtualInputManager = nil
+pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
 
 local LocalPlayer = Players.LocalPlayer
 local Camera      = Workspace.CurrentCamera
@@ -34,7 +37,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V22.2"
+local VERSION = "V22.3"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -59,8 +62,8 @@ local Config = {
     AimbotPriority   = "screen",
 
     CameraLockEnabled = false,
-    CameraSmooth      = 12,
-    CameraLockRange   = 450,   -- phạm vi 1 đảo
+    CameraLockRange   = 450,
+    CameraSmooth      = 0.25,
 
     RequirePvP        = true,
     AimLockDuration   = 0.35,
@@ -718,14 +721,14 @@ end
 
 local function isInFOV(targetPos)
     if not Camera then return false end
-    local vp = Camera.ViewportSize
-    if vp.X <= 0 or vp.Y <= 0 then return false end
-    local sp = Camera:WorldToViewportPoint(targetPos)
-    if sp.Z <= 0 then return false end
-    local radius = getFOVRadius()
-    local dx = sp.X - vp.X / 2
-    local dy = sp.Y - vp.Y / 2
-    return (dx * dx + dy * dy) <= (radius * radius)
+    if Config.AimbotFOV >= 360 then return true end
+    local camCF = Camera.CFrame
+    local dir = targetPos - camCF.Position
+    if dir.Magnitude < 0.01 then return true end
+    dir = dir.Unit
+    local dot = math.clamp(camCF.LookVector:Dot(dir), -1, 1)
+    local angleDeg = math.deg(math.acos(dot))
+    return angleDeg <= Config.AimbotFOV / 2
 end
 
 -- ========================================================
@@ -929,34 +932,20 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- AIM + CAMERA LOCK (SỬA MỚI: BÁM NHÂN VẬT, 1 ĐẢO + VÒNG FOV)
+-- AIM & CAMERA LOCK (LOGIC V16.4 - BÁM NHÂN VẬT)
 -- ========================================================
 local aimLockTarget = nil
 local aimLockUntil  = 0
 
-local function getCandidateScore(player, aimPt)
-    if not Camera then return math.huge end
-    local vp = Camera.ViewportSize
-    local sp = Camera:WorldToViewportPoint(aimPt)
-    local screenDist = math.sqrt((sp.X - vp.X / 2) ^ 2 + (sp.Y - vp.Y / 2) ^ 2)
+local function findNearestPlayer()
+    local best, bestDist = nil, math.huge
     local myRoot = getRoot(LocalPlayer)
-    local worldDist = myRoot and (aimPt - myRoot.Position).Magnitude or 0
-    if Config.AimbotPriority == "distance" then return worldDist end
-    return screenDist
-end
+    local camPos = Camera.CFrame.Position
 
--- Tìm player gần nhất trong 1 đảo + trong FOV
-local function findNearestPlayer(useFOV, checkIslandRange)
-    if not Camera then return nil end
-    local myRoot = getRoot(LocalPlayer)
-    if not myRoot then return nil end
-    local myPos = myRoot.Position
-
-    local best, bestScore = nil, math.huge
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            local aimPt = getAimPoint(p)
+            local aimPt = getESPCameraAimPoint(p) or getAimPoint(p)
             if hum and hum.Health > 0 and aimPt then
                 local passFilter = true
                 local lvl = getLevel(p)
@@ -967,17 +956,87 @@ local function findNearestPlayer(useFOV, checkIslandRange)
                     passFilter = isPlayerInPvP(p)
                 end
                 if passFilter then
-                    if checkIslandRange then
-                        local d = (aimPt - myPos).Magnitude
-                        if d > Config.CameraLockRange then
-                            passFilter = false
-                        end
+                    local myPos = myRoot and myRoot.Position or camPos
+                    local dist = (aimPt - myPos).Magnitude
+                    if isInFOV(aimPt) and dist < bestDist then
+                        best, bestDist = p, dist
                     end
-                    if passFilter and (not useFOV or isInFOV(aimPt)) then
-                        local score = getCandidateScore(p, aimPt)
-                        if score < bestScore then
-                            best, bestScore = p, score
-                        end
+                end
+            end
+        end
+    end
+    return best, bestDist
+end
+
+local function snapAimToTarget(target, lock)
+    if not target then return nil end
+    local myRoot = getRoot(LocalPlayer)
+    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
+    if not myRoot or not aimPt then return nil end
+
+    local savedCam = Camera.CFrame
+    local flatPos = Vector3.new(aimPt.X, myRoot.Position.Y, aimPt.Z)
+    myRoot.CFrame = CFrame.lookAt(myRoot.Position, flatPos)
+    Camera.CFrame = savedCam
+
+    if lock then
+        aimLockTarget = target
+        aimLockUntil  = os.clock() + Config.AimLockDuration
+    end
+    return aimPt
+end
+
+local function clickTarget(target)
+    if not target then return end
+    if not VirtualInputManager then return end
+    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
+    if not aimPt then return end
+    local sp, on = Camera:WorldToViewportPoint(aimPt)
+    if sp.Z <= 0 then return end
+    pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+        task.wait(0.05)
+        VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+    end)
+end
+
+local function silentAimFire()
+    if not Config.SilentAimEnabled then return end
+    local target = findNearestPlayer()
+    if not target then return end
+    local aimPt = snapAimToTarget(target, true)
+    if aimPt then
+        clickTarget(target)
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    if os.clock() < aimLockUntil and aimLockTarget then
+        local char = aimLockTarget.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 and (not Config.RequirePvP or isPlayerInPvP(aimLockTarget)) then
+            snapAimToTarget(aimLockTarget, false)
+        else
+            aimLockTarget = nil
+        end
+    end
+end)
+
+-- 🔥 CAMERA LOCK: Logic V16.4 nhưng thêm check 1 đảo + nhả khi giữ màn hình
+local function findClosestTargetForCamera()
+    local best, bestDist = nil, math.huge
+    local myRoot = getRoot(LocalPlayer)
+    if not myRoot then return nil end
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local hum = p.Character:FindFirstChildOfClass("Humanoid")
+            local aimPt = getESPCameraAimPoint(p) or getAimPoint(p)
+            if hum and hum.Health > 0 and aimPt then
+                if not Config.RequirePvP or isPlayerInPvP(p) then
+                    local dist = (aimPt - myRoot.Position).Magnitude
+                    if dist <= Config.CameraLockRange and isInFOV(aimPt) and dist < bestDist then
+                        best, bestDist = p, dist
                     end
                 end
             end
@@ -986,79 +1045,17 @@ local function findNearestPlayer(useFOV, checkIslandRange)
     return best
 end
 
-local function snapAimToEntity(target, lock)
-    if not target or not Camera then return nil end
-    local myRoot = getRoot(LocalPlayer)
-    local aimPt = getAimPoint(target)
-    if not myRoot or not aimPt then return nil end
-    local savedCam = Camera.CFrame
-    local flatPos = Vector3.new(aimPt.X, myRoot.Position.Y, aimPt.Z)
-    if (flatPos - myRoot.Position).Magnitude > 0.1 then
-        myRoot.CFrame = CFrame.lookAt(myRoot.Position, flatPos)
-    end
-    Camera.CFrame = savedCam
-    if lock then
-        aimLockTarget = target
-        aimLockUntil  = os.clock() + Config.AimLockDuration
-    end
-    return aimPt
-end
-
-local function silentAimFire()
-    if not Config.SilentAimEnabled then return end
-    local target = findNearestPlayer(true, false)
-    if not target then return end
-    local aimPt = snapAimToEntity(target, true)
-    if aimPt then
-        print(string.format("[NGPHU HUB ✅ AIM] %s | %s",
-            target.Name, isPlayerInPvP(target) and "PVP" or "NoPvP"))
-    end
-end
-
-RunService.Heartbeat:Connect(function()
-    if os.clock() < aimLockUntil and aimLockTarget then
-        local char = aimLockTarget.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        local aimPt = getAimPoint(aimLockTarget)
-        if hum and hum.Health > 0 and aimPt and isInFOV(aimPt)
-        and (not Config.RequirePvP or isPlayerInPvP(aimLockTarget)) then
-            snapAimToEntity(aimLockTarget, false)
-        else
-            aimLockTarget = nil
-        end
-    end
-end)
-
--- 🔥 CAMERA LOCK MỚI: Đi theo nhân vật, hướng về player gần nhất trong 1 đảo + vòng FOV
-RunService.RenderStepped:Connect(function(dt)
-    if not Camera then return end
+RunService.RenderStepped:Connect(function()
     if not Config.CameraLockEnabled then return end
     if screenHeld then return end
     if not LocalPlayer.Character then return end
-    local myRoot = getRoot(LocalPlayer)
-    if not myRoot then return end
-
-    local target = findNearestPlayer(true, true) -- có check phạm vi 1 đảo
+    local target = findClosestTargetForCamera()
     if not target then return end
-
-    local aimPt = getAimPoint(target)
+    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
     if not aimPt then return end
-
-    -- Vị trí camera bám theo nhân vật hiện tại
     local camPos = Camera.CFrame.Position
-    -- Điểm nhìn là đầu/thân player đích (giữ cao độ tự nhiên)
-    local targetPos = Vector3.new(aimPt.X, aimPt.Y, aimPt.Z)
-
-    -- Chỉ xoay hướng nhìn, không kéo vị trí camera về chỗ cũ
-    local currentLook = Camera.CFrame.LookVector
-    local desiredDir = (targetPos - camPos)
-    if desiredDir.Magnitude < 1 then return end
-    desiredDir = desiredDir.Unit
-
-    -- Lấy CFrame hiện tại nhưng thay LookVector mượt bằng Lerp giữa hướng cũ và hướng mới
-    local smoothCF = CFrame.lookAt(camPos, camPos + currentLook:Lerp(desiredDir, math.clamp(dt * Config.CameraSmooth, 0, 1)).Unit)
-
-    Camera.CFrame = Camera.CFrame:Lerp(smoothCF, 0.35)
+    local lookAt = CFrame.lookAt(camPos, aimPt)
+    Camera.CFrame = Camera.CFrame:Lerp(lookAt, 0.25)
 end)
 
 -- ========================================================
@@ -1164,7 +1161,7 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- UI REDZ STYLE (GỌN)
+-- UI REDZ STYLE
 -- ========================================================
 local MainPanel, TPMenu, buildTPList
 
@@ -1626,5 +1623,5 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Camera Lock bám nhân vật, hướng về player gần nhất trong 1 đảo + FOV")
-print("   - Không đóng băng camera, nhả khi giữ màn hình")
+print("   - Camera Lock giống V16.4: bám nhân vật, trong 1 đảo & FOV")
+print("   - Nhả camera khi giữ màn hình")
