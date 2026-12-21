@@ -1,16 +1,18 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V29.0 - PROJETO REMASTERIZADO PRO EDITION
+    🛠️ NGPHU HUB V30.0 - PROJETO REMASTERIZADO PRO EDITION
     ========================================================
-    FIX THEO LOG:
-    - Quest: CommF__ (2 gạch dưới) + QuestRequest table
+    FIX V30:
+    - FULL ESP: Box, Skeleton, Snapline, Health, Name, Level, Island
+    - Hiển thị Level Player chuẩn (check nhiều nguồn)
+    - Quest: CommF__ (2 gạch dưới)
     - Abandon Easter Egg trước khi farm
-    - Auto Chest: đổi rương mới khi hết rương
-    - Auto Anti AFK (tự bật)
-    - Teleport đến Kho Đồ (Weapons Storage)
-    - Độ cao bay farm = 10 studs
-    - Fast attack = 0.1s/cú
-    - Auto Boss: chỉ đánh NPC có tên Boss
+    - Auto Chest: đổi rương mới khi hết
+    - Auto Boss: chỉ đánh Boss
+    - Anti AFK: mặc định BẬT
+    - Hover Offset: 10 studs
+    - Fast Attack: 0.1s/cú
+    - Teleport Kho Đồ
     ========================================================
 ]]
 
@@ -28,7 +30,6 @@ local LocalPlayer = Players.LocalPlayer
 local Camera      = Workspace.CurrentCamera
 local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
 
--- Dọn GUI cũ
 for _, g in ipairs(PlayerGui:GetChildren()) do
     if g:IsA("ScreenGui") and (g.Name:find("NGPHU") or g.Name:find("NGPHUHUB")) then
         g:Destroy()
@@ -43,8 +44,8 @@ pcall(function()
     end
 end)
 
-local VERSION = "V29.0"
-local CFG_FILE = "NGPHU_HUB_V29.cfg"
+local VERSION = "V30.0"
+local CFG_FILE = "NGPHU_HUB_V30.cfg"
 
 -- ========================================================
 -- CONFIG
@@ -56,6 +57,10 @@ local Config = {
     LineEnabled     = true,
     ShowLevel       = true,
     ShowIsland      = true,
+    ShowHealth      = true,
+    ShowName        = true,
+    ShowDistance    = true,
+    ShowPvPTag      = true,
 
     ShowFOVCircle     = false,
     AimbotFOV         = 120,
@@ -74,7 +79,7 @@ local Config = {
     AutoEquipWeapon   = true,
     WeaponType        = "Sword",
     M1Reach           = 6.0,
-    HoverOffset       = 10.0,   -- FIX: 10 studs
+    HoverOffset       = 10.0,
 
     BuyRaceReroll     = false,
     BuyX2Exp          = false,
@@ -92,19 +97,21 @@ local Config = {
     StatDefense       = true,
     StatFruit         = false,
 
-    AntiAFK           = true,   -- FIX: mặc định BẬT
+    AntiAFK           = true,
 
     AutoHitboxFarm    = true,
     HitboxExpandSize  = 12,
 
     ESP_BoxScale   = 1.0,
     ESP_LiftScale  = 0.0,
+    ESP_TextSize   = 13,
 
     ColorBox      = Color3.fromRGB(255, 60, 60),
     ColorAlly     = Color3.fromRGB(70, 255, 160),
     ColorSkeleton = Color3.fromRGB(255, 255, 255),
     ColorLine     = Color3.fromRGB(255, 255, 0),
     ColorText     = Color3.fromRGB(255, 255, 255),
+    ColorLevel    = Color3.fromRGB(255, 220, 120),
     ColorFOV      = Color3.fromRGB(255, 60, 60),
     ColorPvP      = Color3.fromRGB(255, 180, 0),
     ColorNoPvP    = Color3.fromRGB(140, 140, 140),
@@ -146,7 +153,7 @@ end
 loadConfig()
 
 -- ========================================================
--- BẢNG ĐẢO THẬT TỪ LOG
+-- ISLAND DATA
 -- ========================================================
 local Islands = {
     { name = "Windmill",         pos = Vector3.new(1068.1, 34.5, 1442.7),  minLv = 1,   maxLv = 10,  questEnemy = "Bandit" },
@@ -164,7 +171,7 @@ local Islands = {
     { name = "Fountain",         pos = Vector3.new(5713.7, 281.5, 4392.4), minLv = 700, maxLv = 750, questEnemy = "Galley Pirate" },
 }
 
-local KHO_DO_POS = Vector3.new(-673.2, 6.4, 1606.6)   -- Weapons Storage
+local KHO_DO_POS = Vector3.new(-673.2, 6.4, 1606.6)
 
 local QUEST_MAP = {
     ["Windmill"]   = { quest = "BanditQuest1",   num = 1, enemy = "Bandit" },
@@ -182,7 +189,6 @@ local QUEST_MAP = {
     ["Fountain"]   = { quest = "FountainQuest",  num = 1, enemy = "Galley Pirate" },
 }
 
--- BOSS LIST (chỉ những tên này mới đánh khi Auto Boss)
 local BOSS_NAMES = {
     "warden", "chief warden", "yeti", "the gorilla king",
     "fishman lord", "mob leader", "wysper", "thunder god",
@@ -353,35 +359,124 @@ local function getAimPoint(player)
     return nil
 end
 
+-- ========================================================
+-- FIX V30: LEVEL DETECT CHUẨN (nhiều nguồn)
+-- ========================================================
+local function parseNumber(val)
+    if type(val) == "number" then
+        if val > 0 then return val end
+        return nil
+    end
+    if type(val) == "string" then
+        local digits = val:match("%d+")
+        if digits then
+            local n = tonumber(digits)
+            if n and n > 0 then return n end
+        end
+    end
+    return nil
+end
+
+local function isLevelKey(name)
+    local n = tostring(name):lower()
+    return n == "level" or n == "lv" or n == "lvl"
+        or n:find("level") or n:find("nivel")
+        or n:find("cấp")
+end
+
+local function computeLevel(player)
+    -- 1. leaderstats
+    local ls = player:FindFirstChild("leaderstats")
+    if ls then
+        for _, v in ipairs(ls:GetChildren()) do
+            if v:IsA("ValueBase") and isLevelKey(v.Name) then
+                local num = parseNumber(v.Value)
+                if num then return num end
+            end
+        end
+    end
+
+    -- 2. Player attributes
+    local okAttr, attrs = pcall(function() return player:GetAttributes() end)
+    if okAttr and attrs then
+        for k, v in pairs(attrs) do
+            if isLevelKey(k) then
+                local num = parseNumber(v)
+                if num then return num end
+            end
+        end
+    end
+
+    -- 3. Character attributes
+    local char = player.Character
+    if char then
+        local okCAttr, cAttrs = pcall(function() return char:GetAttributes() end)
+        if okCAttr and cAttrs then
+            for k, v in pairs(cAttrs) do
+                if isLevelKey(k) then
+                    local num = parseNumber(v)
+                    if num then return num end
+                end
+            end
+        end
+        for _, d in ipairs(char:GetDescendants()) do
+            if d:IsA("ValueBase") and isLevelKey(d.Name) then
+                local num = parseNumber(d.Value)
+                if num then return num end
+            end
+        end
+    end
+
+    -- 4. PlayerGui.Main.Level (TextLabel - chuẩn game này)
+    local pg = player:FindFirstChildOfClass("PlayerGui")
+    if pg then
+        local main = pg:FindFirstChild("Main")
+        if main then
+            local lvlLbl = main:FindFirstChild("Level")
+            if lvlLbl and lvlLbl:IsA("TextLabel") then
+                local num = parseNumber(lvlLbl.Text)
+                if num then return num end
+            end
+        end
+        -- Fallback: scan all TextLabels
+        for _, d in ipairs(pg:GetDescendants()) do
+            if d:IsA("TextLabel") then
+                local txt = tostring(d.Text)
+                local lower = txt:lower()
+                if lower:find("lv") or lower:find("level") then
+                    local num = parseNumber(txt)
+                    if num then return num end
+                end
+            end
+        end
+    end
+
+    -- 5. Character child models (một số game lưu Level trên rig)
+    if char then
+        local okLvl, lvlModel = pcall(function()
+            return char:FindFirstChild("Level")
+        end)
+        if okLvl and lvlModel and lvlModel:IsA("ValueBase") then
+            local num = parseNumber(lvlModel.Value)
+            if num then return num end
+        end
+    end
+
+    return 0
+end
+
 local function getPlayerLevel(player)
     local now = os.clock()
     local c = levelCache[player]
     if c and (now - c.time) < 0.5 then return c.value end
-
-    local result = 0
-    local ls = player:FindFirstChild("leaderstats")
-    if ls then
-        local lvl = ls:FindFirstChild("Level")
-        if lvl and lvl:IsA("ValueBase") then result = tonumber(lvl.Value) or 0 end
-    end
-    if result == 0 then
-        local attr = player:GetAttribute("Level")
-        if attr then result = tonumber(attr) or 0 end
-    end
-    if result == 0 and player == LocalPlayer then
-        local pg = player:FindFirstChild("PlayerGui")
-        local main = pg and pg:FindFirstChild("Main")
-        local lvlLbl = main and main:FindFirstChild("Level")
-        if lvlLbl and lvlLbl:IsA("TextLabel") then
-            local digits = tostring(lvlLbl.Text):match("%d+")
-            if digits then result = tonumber(digits) or 0 end
-        end
-    end
-
-    levelCache[player] = { value = result, time = now }
-    return result
+    local v = computeLevel(player)
+    levelCache[player] = { value = v, time = now }
+    return v
 end
 
+-- ========================================================
+-- NPC LEVEL
+-- ========================================================
 local function getNPCLevel(model)
     local hum = model:FindFirstChildOfClass("Humanoid")
     if not hum then return nil end
@@ -419,7 +514,6 @@ local function isBossNPC(obj)
     return false
 end
 
--- FIX: chỉ đánh boss khi tên khớp hoàn toàn
 local function isPureBossNPC(obj)
     local n = string.lower(obj.Name)
     for _, boss in ipairs(BOSS_NAMES) do
@@ -679,7 +773,7 @@ local function performAttack()
 end
 
 -- ========================================================
--- QUEST LOGIC (FIX THEO LOG)
+-- QUEST LOGIC
 -- ========================================================
 local function getCurrentQuestTitle()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
@@ -727,7 +821,6 @@ local function findQuestGiverNPC(islandInfo)
     return best
 end
 
--- FIX: AbandonQuest dùng CommF__ (2 gạch dưới)
 local function abandonQuestProRemaster()
     pcall(function()
         local cr = getRemote("CommF__")
@@ -739,7 +832,6 @@ local function abandonQuestProRemaster()
     end)
 end
 
--- FIX: StartQuest dùng QuestRequest với table đúng
 local function startQuestProRemaster(islandInfo)
     local name = type(islandInfo) == "table" and islandInfo.name or tostring(islandInfo)
     local info = QUEST_MAP[name]
@@ -812,18 +904,16 @@ local function openInventoryRemote()
 end
 
 -- ========================================================
--- AUTO CHEST (FIX: đổi rương mới khi hết rương)
+-- AUTO CHEST
 -- ========================================================
 local chestTarget = nil
 local chestLastChange = 0
-local chestLastPos = nil
 
 local function isChest(obj)
     local n = string.lower(obj.Name)
     return n:find("chest") or n:find("rương") or n:find("treasure")
 end
 
--- Tìm tất cả chest trong Workspace (không dùng folder Chests vì rỗng)
 local function findAllChests()
     local list = {}
     for _, obj in ipairs(Workspace:GetDescendants()) do
@@ -854,7 +944,6 @@ local function findNearestChest()
     return list[1]
 end
 
--- FIX: Kiểm tra rương có tồn tại không (sau khi nhặt sẽ biến mất)
 local function isChestAlive(chestEntry)
     if not chestEntry or not chestEntry.obj then return false end
     return chestEntry.obj.Parent ~= nil
@@ -873,7 +962,7 @@ local function jumpForChest()
 end
 
 -- ========================================================
--- AUTO BOSS (FIX: chỉ đánh boss có tên khớp)
+-- AUTO BOSS
 -- ========================================================
 local function findNearestBoss()
     local myRoot = getRoot(LocalPlayer)
@@ -1003,7 +1092,6 @@ local function getIslandForLevel(playerLv)
     return nil
 end
 
--- FIX: updateAutoFarmMaxLevel với logic mới
 local function updateAutoFarmMaxLevel()
     local now = os.clock()
     if now - questLastAction < 1.0 then return end
@@ -1013,7 +1101,6 @@ local function updateAutoFarmMaxLevel()
     local root = getRoot(LocalPlayer)
     if not root then return end
 
-    -- Nếu đang có quest đặc biệt (Easter Egg) → abandon
     if isSpecialQuest() then
         abandonQuestProRemaster()
         task.wait(0.5)
@@ -1032,7 +1119,6 @@ local function updateAutoFarmMaxLevel()
 
     local active = isQuestActiveFor(isl.questEnemy)
 
-    -- Nếu có quest SAI quái → abandon
     if getCurrentQuestTitle() ~= "" and not active then
         abandonQuestProRemaster()
         task.wait(0.3)
@@ -1077,20 +1163,20 @@ local function updateAutoFarmMaxLevel()
     end
 end
 
--- FIX: Fast Attack 0.1s/cú
+-- Fast Attack
 task.spawn(function()
     while true do
         task.wait(0.005)
         if not (Config.AutoFarmCandy or Config.AutoFarmMaxLv) then continue end
         if not LocalPlayer.Character then continue end
         local now = os.clock()
-        if now - fastAttackLastTime < 0.1 then continue end   -- FIX: 0.1s/cú
+        if now - fastAttackLastTime < 0.1 then continue end
         fastAttackLastTime = now
         performAttack()
     end
 end)
 
--- FIX: Auto Chest — đổi rương mới khi hết rương
+-- Auto Chest
 task.spawn(function()
     while true do
         task.wait(0.3)
@@ -1100,21 +1186,14 @@ task.spawn(function()
         end
         if not LocalPlayer.Character then continue end
 
-        -- Nếu rương hiện tại đã biến mất → reset
         if chestTarget and not isChestAlive(chestTarget) then
             chestTarget = nil
             chestLastChange = os.clock()
         end
 
-        -- Nếu chưa có rương hoặc đã quá 5s không đổi → tìm rương mới
         if not chestTarget or (os.clock() - chestLastChange) > 5 then
             chestTarget = findNearestChest()
             chestLastChange = os.clock()
-            if chestTarget then
-                print("[AutoChest] Đổi sang rương mới tại " ..
-                    string.format("(%.0f,%.0f,%.0f)",
-                        chestTarget.pos.X, chestTarget.pos.Y, chestTarget.pos.Z))
-            end
         end
 
         if chestTarget then
@@ -1125,7 +1204,6 @@ task.spawn(function()
                 task.wait(0.3)
             else
                 jumpForChest()
-                -- Sau khi nhặt, chờ rương biến mất
                 task.wait(0.5)
                 if not isChestAlive(chestTarget) then
                     chestTarget = nil
@@ -1336,7 +1414,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- ESP ALL
+-- FULL ESP (V30 - FULL MAP)
 -- ========================================================
 local BODY_PART_NAMES = {
     "Head", "Torso", "UpperTorso", "LowerTorso",
@@ -1539,24 +1617,37 @@ local function createESP(player)
     stroke.Color = Config.ColorBox
     stroke.Thickness = 1.8
     stroke.Transparency = 0.1
+
     local nameLbl = Instance.new("TextLabel")
     nameLbl.BackgroundTransparency = 1
     nameLbl.TextColor3 = Config.ColorText
-    nameLbl.TextSize = 13
+    nameLbl.TextSize = Config.ESP_TextSize
     nameLbl.Font = Enum.Font.GothamBold
     nameLbl.TextStrokeTransparency = 0.3
     nameLbl.TextXAlignment = Enum.TextXAlignment.Center
     nameLbl.ZIndex = 6
     nameLbl.Parent = box
+
+    local levelLbl = Instance.new("TextLabel")
+    levelLbl.BackgroundTransparency = 1
+    levelLbl.TextColor3 = Config.ColorLevel
+    levelLbl.TextSize = 11
+    levelLbl.Font = Enum.Font.GothamBold
+    levelLbl.TextStrokeTransparency = 0.3
+    levelLbl.TextXAlignment = Enum.TextXAlignment.Center
+    levelLbl.ZIndex = 6
+    levelLbl.Parent = box
+
     local infoLbl = Instance.new("TextLabel")
     infoLbl.BackgroundTransparency = 1
     infoLbl.TextColor3 = Color3.fromRGB(255, 220, 120)
-    infoLbl.TextSize = 11
+    infoLbl.TextSize = 10
     infoLbl.Font = Enum.Font.GothamBold
     infoLbl.TextStrokeTransparency = 0.3
     infoLbl.TextXAlignment = Enum.TextXAlignment.Center
     infoLbl.ZIndex = 6
     infoLbl.Parent = box
+
     local healthBg = Instance.new("Frame")
     healthBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
     healthBg.BorderSizePixel = 0
@@ -1567,6 +1658,7 @@ local function createESP(player)
     healthBar.BorderSizePixel = 0
     healthBar.ZIndex = 6
     healthBar.Parent = box
+
     local skeleton = Instance.new("Frame")
     skeleton.Size = UDim2.new(1, 0, 1, 0)
     skeleton.BackgroundTransparency = 1
@@ -1577,9 +1669,12 @@ local function createESP(player)
     lineC.BackgroundTransparency = 1
     lineC.ZIndex = 3
     lineC.Parent = ESPContainer
+
     ESPObjects[player] = {
-        box = box, stroke = stroke, nameLbl = nameLbl, infoLbl = infoLbl,
-        healthBg = healthBg, healthBar = healthBar, skeleton = skeleton, lineC = lineC,
+        box = box, stroke = stroke,
+        nameLbl = nameLbl, levelLbl = levelLbl, infoLbl = infoLbl,
+        healthBg = healthBg, healthBar = healthBar,
+        skeleton = skeleton, lineC = lineC,
     }
 end
 
@@ -1654,30 +1749,64 @@ RunService.RenderStepped:Connect(function()
             obj.box.Position = UDim2.fromOffset(minX, minY)
             obj.box.Size = UDim2.fromOffset(w, h)
 
-            obj.nameLbl.Position = UDim2.new(0, -50, 0, -20)
-            obj.nameLbl.Size = UDim2.new(0, w + 100, 0, 16)
-            obj.nameLbl.Text = player.Name
-
-            local parts = {}
-            if Config.ShowLevel then
-                table.insert(parts, lvl > 0 and ("Lv." .. tostring(lvl)) or "Lv.?")
+            -- Name
+            if Config.ShowName then
+                obj.nameLbl.Visible = true
+                obj.nameLbl.Position = UDim2.new(0, -50, 0, -20)
+                obj.nameLbl.Size = UDim2.new(0, w + 100, 0, 16)
+                obj.nameLbl.Text = player.Name
+            else
+                obj.nameLbl.Visible = false
             end
-            local islandText = Config.ShowIsland and getIslandName(player) or ""
-            if islandText ~= "" then table.insert(parts, islandText) end
-            table.insert(parts, inPvP and "[PvP]" or "[NoPvP]")
+
+            -- Level (hiển thị rõ)
+            if Config.ShowLevel then
+                obj.levelLbl.Visible = true
+                obj.levelLbl.Position = UDim2.new(0, -50, 0, -36)
+                obj.levelLbl.Size = UDim2.new(0, w + 100, 0, 14)
+                local lvlText = lvl > 0 and ("Lv. " .. tostring(lvl)) or "Lv. ?"
+                obj.levelLbl.Text = lvlText
+            else
+                obj.levelLbl.Visible = false
+            end
+
+            -- Info: Island + PvP + Distance
+            local parts = {}
+            if Config.ShowIsland then
+                local islandText = getIslandName(player)
+                if islandText ~= "" then table.insert(parts, islandText) end
+            end
+            if Config.ShowPvPTag then
+                table.insert(parts, inPvP and "[PvP]" or "[NoPvP]")
+            end
+            if Config.ShowDistance then
+                local myRoot = getRoot(LocalPlayer)
+                if myRoot and char and char:FindFirstChild("HumanoidRootPart") then
+                    local dist = (char.HumanoidRootPart.Position - myRoot.Position).Magnitude
+                    table.insert(parts, string.format("%dm", math.floor(dist)))
+                end
+            end
             obj.infoLbl.Position = UDim2.new(0, -60, 0, h + 2)
             obj.infoLbl.Size = UDim2.new(0, w + 120, 0, 14)
             obj.infoLbl.Text = table.concat(parts, " | ")
             obj.infoLbl.TextColor3 = inPvP and Config.ColorPvP or Config.ColorNoPvP
+            obj.infoLbl.Visible = true
 
-            local hp = hum.Health / math.max(hum.MaxHealth, 1)
-            obj.healthBg.Visible = true
-            obj.healthBg.Position = UDim2.new(0, 0, 1, 2)
-            obj.healthBg.Size = UDim2.new(1, 0, 0, 4)
-            obj.healthBar.Visible = true
-            obj.healthBar.Position = UDim2.new(0, 0, 1, 2)
-            obj.healthBar.Size = UDim2.new(hp, 0, 0, 4)
-            obj.healthBar.BackgroundColor3 = hp > 0.5 and Config.ColorAlly or Config.ColorBox
+            -- Health
+            if Config.ShowHealth then
+                local hp = hum.Health / math.max(hum.MaxHealth, 1)
+                obj.healthBg.Visible = true
+                obj.healthBg.Position = UDim2.new(0, 0, 1, 2)
+                obj.healthBg.Size = UDim2.new(1, 0, 0, 4)
+                obj.healthBar.Visible = true
+                obj.healthBar.Position = UDim2.new(0, 0, 1, 2)
+                obj.healthBar.Size = UDim2.new(hp, 0, 0, 4)
+                obj.healthBar.BackgroundColor3 = hp > 0.5 and Config.ColorAlly or Config.ColorBox
+            else
+                obj.healthBg.Visible = false
+                obj.healthBar.Visible = false
+            end
+
             obj.stroke.Color = inPvP and Config.ColorPvP or Config.ColorBox
         else
             obj.box.Visible = false
@@ -1780,7 +1909,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 -- ========================================================
--- UI V29.0
+-- UI V30.0
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2152,7 +2281,7 @@ local function createWelcomeBanner(parent)
     t.Size = UDim2.new(1, -60, 0, 16)
     t.Position = UDim2.new(0, 48, 0, 10)
     t.BackgroundTransparency = 1
-    t.Text = "Chào mừng đến với ngphu Hub!"
+    t.Text = "Chào mừng đến với ngphu Hub V30!"
     t.TextColor3 = COLORS.Text
     t.TextSize = 12
     t.Font = Enum.Font.GothamBold
@@ -2163,7 +2292,7 @@ local function createWelcomeBanner(parent)
     d.Size = UDim2.new(1, -60, 0, 13)
     d.Position = UDim2.new(0, 48, 0, 29)
     d.BackgroundTransparency = 1
-    d.Text = "Sử dụng menu để trải nghiệm game tốt hơn nhé!"
+    d.Text = "Full ESP + Level + Auto Farm PRO!"
     d.TextColor3 = COLORS.TextDim
     d.TextSize = 10
     d.Font = Enum.Font.Gotham
@@ -2341,7 +2470,7 @@ local function buildUI()
     logoSub.Size = UDim2.new(1, -38, 0, 11)
     logoSub.Position = UDim2.new(0, 38, 0, 20)
     logoSub.BackgroundTransparency = 1
-    logoSub.Text = "Play Better. Enjoy More."
+    logoSub.Text = "V30 PRO Edition"
     logoSub.TextColor3 = COLORS.TextDim
     logoSub.TextSize = 8
     logoSub.Font = Enum.Font.Gotham
@@ -2537,7 +2666,8 @@ local function buildUI()
     -- 1. TRANG CHỦ
     local HomePage = createPage("home")
     createWelcomeBanner(HomePage)
-    createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado Pro V29")
+    createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado Pro V30")
+    createActionRow(HomePage, "👁", "Mở mục Visual", "FULL ESP + Level + Health + Distance", function() setTab("visual") end)
     createActionRow(HomePage, "🍬", "Mở mục Farm", "Auto Candy 5-100 / Max Level", function() setTab("combat") end)
     createActionRow(HomePage, "🥊", "Mở mục PvP", "Camera Lock (mặc định TẮT)", function() setTab("pvp") end)
     createActionRow(HomePage, "🌍", "Mở mục Teleport", "13 đảo + Kho Đồ", function() setTab("move") end)
@@ -2623,7 +2753,7 @@ local function buildUI()
     createSectionHeader(MiscPage, "📦", "Auto Rương / Boss")
     createToggleRow(MiscPage, "📦", "Auto Rương", "TP tới rương + nhảy nhận tiền (đổi rương mới khi hết)", Config.AutoChest, function(v) Config.AutoChest = v end)
     createToggleRow(MiscPage, "🗄️", "Auto Mở Rương Kho Đồ Từ Xa", "InventoryRequest(Open) định kỳ", Config.AutoRemoteChest, function(v) Config.AutoRemoteChest = v end)
-    createToggleRow(MiscPage, "👹", "Auto Farm Boss", "CHỈ đánh NPC có tên Boss (Warden, Yeti, Fishman Lord...)", Config.AutoBoss, function(v) Config.AutoBoss = v end)
+    createToggleRow(MiscPage, "👹", "Auto Farm Boss", "CHỈ đánh NPC có tên Boss", Config.AutoBoss, function(v) Config.AutoBoss = v end)
 
     createSectionHeader(MiscPage, "💪", "Auto Nâng Điểm")
     createToggleRow(MiscPage, "💪", "Auto Nâng Điểm", "RequestAddStat tự động", Config.AutoStatsEnabled, function(v) Config.AutoStatsEnabled = v end)
@@ -2633,18 +2763,23 @@ local function buildUI()
     createToggleRow(MiscPage, "🍎", "Fruit", "Tự nâng Fruit", Config.StatFruit, function(v) Config.StatFruit = v end)
 
     createSectionHeader(MiscPage, "🛡", "Anti AFK & Khác")
-    createToggleRow(MiscPage, "🛡", "Anti AFK", "Chống bị kick khi treo máy (TỰ BẬT mặc định)", Config.AntiAFK, function(v) Config.AntiAFK = v end)
+    createToggleRow(MiscPage, "🛡", "Anti AFK", "Chống bị kick khi treo máy (TỰ BẬT)", Config.AntiAFK, function(v) Config.AntiAFK = v end)
     createToggleRow(MiscPage, "📦", "Auto Hitbox Farm", "Phóng to Hitbox quái (12x12x12)", Config.AutoHitboxFarm, function(v) Config.AutoHitboxFarm = v end)
     createToggleRow(MiscPage, "🥋", "Auto Buso (Haki)", "EquipBuso định kỳ", Config.AutoBuso, function(v) Config.AutoBuso = v end)
 
-    -- 6. VISUAL
+    -- 6. VISUAL (FULL)
     local VisualPage = createPage("visual")
-    createSectionHeader(VisualPage, "👁", "Visual - ESP (All)")
+    createSectionHeader(VisualPage, "👁", "Visual - FULL ESP (All Players)")
     createToggleRow(VisualPage, "📦", "ESP", "Bật/tắt toàn bộ ESP", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
     createToggleRow(VisualPage, "🔲", "Box ESP", "Khung chữ nhật quanh nhân vật", Config.BoxEnabled, function(v) Config.BoxEnabled = v end)
     createToggleRow(VisualPage, "🦴", "Skeleton", "Xương nhân vật", Config.SkeletonEnabled, function(v) Config.SkeletonEnabled = v end)
     createToggleRow(VisualPage, "📈", "Snapline", "Đường thẳng từ tâm đến nhân vật", Config.LineEnabled, function(v) Config.LineEnabled = v end)
-    createToggleRow(VisualPage, "🔢", "Level + Đảo", "Hiển thị level và tên đảo", Config.ShowLevel, function(v) Config.ShowLevel = v end)
+    createToggleRow(VisualPage, "🔢", "Hiển thị Level", "Level Player (Lv. xx)", Config.ShowLevel, function(v) Config.ShowLevel = v end)
+    createToggleRow(VisualPage, "🏝️", "Hiển thị Đảo", "Tên đảo player đang đứng", Config.ShowIsland, function(v) Config.ShowIsland = v end)
+    createToggleRow(VisualPage, "❤", "Hiển thị HP", "Thanh máu nhân vật", Config.ShowHealth, function(v) Config.ShowHealth = v end)
+    createToggleRow(VisualPage, "📛", "Hiển thị Tên", "Tên player", Config.ShowName, function(v) Config.ShowName = v end)
+    createToggleRow(VisualPage, "📏", "Hiển thị Khoảng cách", "Khoảng cách tới player (mét)", Config.ShowDistance, function(v) Config.ShowDistance = v end)
+    createToggleRow(VisualPage, "⚔️", "Hiển thị PvP", "Tag [PvP] / [NoPvP]", Config.ShowPvPTag, function(v) Config.ShowPvPTag = v end)
 
     -- 7. PLAYER
     local PlayerPage = createPage("player")
@@ -2684,24 +2819,25 @@ local function buildUI()
     local InfoPage = createPage("info")
     createSectionHeader(InfoPage, "ℹ", "Thông Tin")
     local infoLbl = Instance.new("TextLabel")
-    infoLbl.Size = UDim2.new(1, 0, 0, 140)
+    infoLbl.Size = UDim2.new(1, 0, 0, 160)
     infoLbl.BackgroundColor3 = COLORS.Card
     infoLbl.RichText = true
     infoLbl.Text = string.format(
         "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
-        "• Projeto Remasterizado PRO Edition\n" ..
-        "• Quest: CommF__ (ProQuestProgress/AbandonQuest)\n" ..
+        "• Projeto Remasterizado PRO V30\n" ..
+        "• FULL ESP: Box, Skeleton, Snapline, Health\n" ..
+        "• Level Player (5 nguồn detect)\n" ..
+        "• Island + PvP + Distance\n" ..
+        "• Quest: CommF__ (2 gạch dưới)\n" ..
         "• Abandon Easter Egg trước khi farm\n" ..
-        "• Auto Candy: CHỈ Lv 5-100\n" ..
-        "• Auto Max Level: quái thường (không Boss)\n" ..
-        "• Lv 750 → farm Galley Pirate ở Fountain\n" ..
+        "• Auto Candy: Lv 5-100\n" ..
+        "• Auto Max Level: Lv 750 → Fountain\n" ..
         "• Auto Chest: đổi rương mới khi hết\n" ..
-        "• Auto Boss: chỉ đánh NPC có tên Boss\n" ..
-        "• Fast Attack: 0.1s/cú (max speed)\n" ..
-        "• Bay trên đầu quái +%d studs\n" ..
+        "• Auto Boss: chỉ đánh tên Boss\n" ..
+        "• Fast Attack: 0.1s/cú\n" ..
+        "• Hover Offset: %d studs\n" ..
         "• Anti AFK: mặc định BẬT\n" ..
-        "• PvP: mặc định TẮT\n" ..
-        "• Teleport: %d đảo + Kho Đồ + Open Inventory",
+        "• TP %d đảo + Kho Đồ",
         VERSION, Config.HoverOffset, #Islands
     )
     infoLbl.TextColor3 = COLORS.Text
@@ -2778,15 +2914,13 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " - PROJETO REMASTERIZADO PRO đã load!")
-print("   - Quest: CommF__ (ProQuestProgress/AbandonQuest)")
-print("   - Abandon Easter Egg trước khi farm")
-print("   - Auto Candy: CHỈ Lv 5-100")
-print("   - Auto Max Level: quái thường (không Boss)")
-print("   - Lv 750 → farm Galley Pirate ở Fountain")
+print("   - FULL ESP: Box, Skeleton, Snapline, Health, Name, Level, Island, PvP, Distance")
+print("   - Level Player: 5 nguồn detect (leaderstats, attrs, PlayerGui, char)")
+print("   - Quest: CommF__ + Abandon Easter Egg")
+print("   - Auto Candy: Lv 5-100")
+print("   - Auto Max Level: Lv 750 → Fountain")
 print("   - Auto Chest: đổi rương mới khi hết")
-print("   - Auto Boss: chỉ đánh NPC có tên Boss")
-print("   - Fast Attack: 0.1s/cú (max speed)")
-print("   - Bay trên đầu quái +" .. Config.HoverOffset .. " studs")
+print("   - Auto Boss: chỉ đánh tên Boss")
+print("   - Fast Attack: 0.1s/cú")
 print("   - Anti AFK: mặc định BẬT")
-print("   - PvP: mặc định TẮT")
-print("   - Teleport: " .. #Islands .. " đảo + Kho Đồ + Open Inventory")
+print("   - TP: " .. #Islands .. " đảo + Kho Đồ")
