@@ -1,11 +1,11 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V22.4 - CAMERA LOCK ALWAYS ON
+    🛠️ NGPHU HUB V22.5 - CAMERA LOCK + AUTO FARM CANDY
     ========================================================
     - ĐÃ XOÁ Silent Aim hoàn toàn
     - Camera Lock LUÔN LUÔN bám player gần nhất
-    - CHỈ nhả khi chạm màn hình
-    - Tự aim lại sau 0.5 giây kể từ khi nhả tay
+    - CHỈ nhả khi chạm màn hình, aim lại sau 0.5s
+    - THÊM MỤC FARM: Auto Farm Candy (quái level 5-50)
     ========================================================
 ]]
 
@@ -34,7 +34,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V22.4"
+local VERSION = "V22.5"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -56,12 +56,18 @@ local Config = {
 
     AimbotFOV        = 360,
 
-    CameraLockEnabled = true,   -- LUÔN BẬT
+    CameraLockEnabled = true,
     CameraLockRange   = 600,
     CameraSmooth      = 0.25,
-    CameraReleaseDelay = 0.5,   -- aim lại sau 0.5s kể từ khi nhả tay
+    CameraReleaseDelay = 0.5,
 
     RequirePvP        = false,
+
+    -- AUTO FARM
+    AutoFarmCandy     = false,
+    CandyMinLevel     = 5,
+    CandyMaxLevel     = 50,
+    CandyFarmRadius   = 250,   -- bán kính tìm quái quanh vị trí hiện tại
 
     ESP_BoxScale   = 1.0,
     ESP_LiftScale  = 0.0,
@@ -75,6 +81,7 @@ local Config = {
     ColorFOV      = Color3.fromRGB(255, 60, 60),
     ColorPvP      = Color3.fromRGB(255, 180, 0),
     ColorNoPvP    = Color3.fromRGB(140, 140, 140),
+    ColorEnemy    = Color3.fromRGB(255, 100, 100),
 }
 
 local function saveConfig()
@@ -111,8 +118,6 @@ local function loadConfig()
     end
 end
 loadConfig()
-
--- Camera Lock luôn bật, bỏ qua config cũ
 Config.CameraLockEnabled = true
 
 -- ========================================================
@@ -209,9 +214,7 @@ local function updateFOVCircle()
     if not Camera then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
-
     fovCircle.Position = UDim2.fromOffset(vp.X / 2, vp.Y / 2)
-
     if not Config.ShowFOVCircle then
         fovCircle.Visible = false
         return
@@ -227,7 +230,7 @@ end
 local MenuGui
 local screenHeld = false
 local activeTouches = 0
-local lastReleaseTime = 0   -- lần cuối nhả tay
+local lastReleaseTime = 0
 
 local function isPointInOurGui(x, y)
     if not MenuGui then return false end
@@ -316,7 +319,6 @@ local function computeLevel(player)
             end
         end
     end
-
     local okAttr, attrs = pcall(function() return player:GetAttributes() end)
     if okAttr and attrs then
         for k, v in pairs(attrs) do
@@ -326,7 +328,6 @@ local function computeLevel(player)
             end
         end
     end
-
     for _, child in ipairs(player:GetChildren()) do
         if child:IsA("Folder") and child.Name ~= "PlayerGui" then
             for _, v in ipairs(child:GetChildren()) do
@@ -340,7 +341,6 @@ local function computeLevel(player)
             if num then return num end
         end
     end
-
     local char = player.Character
     if char then
         local okCAttr, cAttrs = pcall(function() return char:GetAttributes() end)
@@ -365,7 +365,6 @@ local function computeLevel(player)
             end
         end
     end
-
     if player == LocalPlayer then
         local pg = player:FindFirstChildOfClass("PlayerGui")
         if pg then
@@ -380,7 +379,6 @@ local function computeLevel(player)
             end
         end
     end
-
     return 0
 end
 
@@ -625,11 +623,9 @@ local function projectBodyBox(char)
         end
     end
     if not anyFront then return nil end
-
     local rawW = maxX - minX
     local rawH = maxY - minY
     if rawW < 0.2 or rawH < 0.2 then return nil end
-
     local cx = (minX + maxX) / 2
     local cy = (minY + maxY) / 2
     local newW = rawW * Config.ESP_BoxScale
@@ -638,13 +634,11 @@ local function projectBodyBox(char)
     maxX = cx + newW / 2
     minY = cy - newH / 2
     maxY = cy + newH / 2
-
     if Config.ESP_LiftScale ~= 0 then
         local lift = rawH * Config.ESP_LiftScale
         minY = minY - lift
         maxY = maxY - lift
     end
-
     return minX, minY, maxX, maxY
 end
 
@@ -914,7 +908,6 @@ RunService.RenderStepped:Connect(function()
             else
                 obj.skeleton.Visible = false
             end
-
             for _, c in ipairs(obj.lineC:GetChildren()) do
                 if c:IsA("Frame") then c:Destroy() end
             end
@@ -959,17 +952,11 @@ local function findClosestTargetForCamera()
 end
 
 RunService.RenderStepped:Connect(function()
-    -- Luôn luôn kiểm tra camera lock (bỏ qua flag enabled vì đã bật cứng)
     if not LocalPlayer.Character then return end
-
-    -- Nếu đang chạm màn hình -> KHÔNG aim
     if screenHeld then return end
-
-    -- Nếu vừa nhả tay chưa đủ 0.5 giây -> chờ
     if lastReleaseTime > 0 and (os.clock() - lastReleaseTime) < Config.CameraReleaseDelay then
         return
     end
-
     local target = findClosestTargetForCamera()
     if not target then return end
     local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
@@ -978,6 +965,168 @@ RunService.RenderStepped:Connect(function()
     local lookAt = CFrame.lookAt(camPos, aimPt)
     Camera.CFrame = Camera.CFrame:Lerp(lookAt, Config.CameraSmooth)
 end)
+
+-- ========================================================
+-- AUTO FARM CANDY
+-- ========================================================
+local farmTarget = nil
+local farmLastScan = 0
+local farmLastAttack = 0
+local farmLastTP = 0
+local VirtualInputManager = nil
+pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
+
+local function getNPCLevel(model)
+    -- Tìm level trên NPC (leaderstats, attributes, ValueBase, TextLabel)
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if not hum then return nil end
+
+    -- Attributes
+    local okA, attrs = pcall(function() return model:GetAttributes() end)
+    if okA and attrs then
+        for k, v in pairs(attrs) do
+            if isLevelKey(k) then
+                local num = parseNumber(v)
+                if num then return num end
+            end
+        end
+    end
+
+    -- ValueBase trực tiếp
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("ValueBase") and isLevelKey(d.Name) then
+            local num = parseNumber(d.Value)
+            if num then return num end
+        end
+        if d:IsA("TextLabel") then
+            local txt = tostring(d.Text)
+            if txt:lower():find("lv") or txt:lower():find("level") then
+                local num = parseNumber(txt)
+                if num then return num end
+            end
+        end
+    end
+    return nil
+end
+
+local function getNPCPos(model)
+    local hrp = model:FindFirstChild("HumanoidRootPart")
+        or model:FindFirstChild("UpperTorso")
+        or model:FindFirstChild("Torso")
+        or model:FindFirstChild("Head")
+    if hrp and hrp:IsA("BasePart") then return hrp.Position end
+    return nil
+end
+
+local function scanCandyNPCs()
+    local results = {}
+    local myRoot = getRoot(LocalPlayer)
+    if not myRoot then return results end
+    local myPos = myRoot.Position
+    local radius = Config.CandyFarmRadius
+
+    local containers = {}
+    -- Các folder chứa quái trong Blox Fruits
+    for _, name in ipairs({"NPCs", "Enemies", "Mobs", "Monsters", "Quests"}) do
+        local f = Workspace:FindFirstChild(name)
+        if f then table.insert(containers, f) end
+    end
+    -- Nếu không tìm thấy, quét toàn bộ Workspace
+    if #containers == 0 then
+        table.insert(containers, Workspace)
+    end
+
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetChildren()) do
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local pos = getNPCPos(obj)
+                if pos then
+                    local dist = (pos - myPos).Magnitude
+                    if dist <= radius then
+                        local lvl = getNPCLevel(obj)
+                        if lvl and lvl >= Config.CandyMinLevel and lvl <= Config.CandyMaxLevel then
+                            table.insert(results, {
+                                model = obj,
+                                pos = pos,
+                                level = lvl,
+                                dist = dist,
+                            })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    table.sort(results, function(a, b) return a.dist < b.dist end)
+    return results
+end
+
+local function teleportTo(pos)
+    local char = LocalPlayer.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local targetCF = CFrame.new(pos + Vector3.new(0, 5, 0))
+    pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+    pcall(function() root.Velocity = Vector3.zero end)
+    root.CFrame = targetCF
+end
+
+local function attackNPC(npc)
+    if not VirtualInputManager or not npc then return end
+    local pos = getNPCPos(npc)
+    if not pos then return end
+    -- Đấm vào vị trí NPC trên màn hình
+    local sp = Camera:WorldToViewportPoint(pos)
+    if sp.Z > 0 then
+        pcall(function()
+            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+        end)
+    end
+    -- Bấm phím E để đánh
+    pcall(function()
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+    end)
+end
+
+local function attackNearestNPC()
+    if not LocalPlayer.Character then return end
+    local myRoot = getRoot(LocalPlayer)
+    if not myRoot then return end
+    local myPos = myRoot.Position
+    local radius = Config.CandyFarmRadius
+
+    local containers = {}
+    for _, name in ipairs({"NPCs", "Enemies", "Mobs", "Monsters", "Quests"}) do
+        local f = Workspace:FindFirstChild(name)
+        if f then table.insert(containers, f) end
+    end
+    if #containers == 0 then table.insert(containers, Workspace) end
+
+    local best, bestDist = nil, math.huge
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetChildren()) do
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local pos = getNPCPos(obj)
+                if pos then
+                    local dist = (pos - myPos).Magnitude
+                    if dist <= radius and dist < bestDist then
+                        local lvl = getNPCLevel(obj)
+                        if lvl and lvl >= Config.CandyMinLevel and lvl <= Config.CandyMaxLevel then
+                            best, bestDist = obj, dist
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if best then attackNPC(best) end
+end
 
 -- ========================================================
 -- TELEPORT
@@ -1014,9 +1163,59 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- UI REDZ STYLE
+-- LOOP AUTO FARM
 -- ========================================================
-local MainPanel, TPMenu, buildTPList
+task.spawn(function()
+    while true do
+        task.wait(0.15)
+        if not Config.AutoFarmCandy then continue end
+        if screenHeld then continue end
+        if not LocalPlayer.Character then continue end
+
+        local now = os.clock()
+
+        -- Quét mục tiêu mỗi 0.5s
+        if now - farmLastScan > 0.5 then
+            farmLastScan = now
+            local list = scanCandyNPCs()
+            if #list > 0 then
+                farmTarget = list[1]
+            else
+                farmTarget = nil
+            end
+        end
+
+        if farmTarget and farmTarget.model and farmTarget.model.Parent then
+            local hum = farmTarget.model:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local myRoot = getRoot(LocalPlayer)
+                local npcPos = getNPCPos(farmTarget.model)
+                if myRoot and npcPos then
+                    local dist = (npcPos - myRoot.Position).Magnitude
+                    -- Nếu xa quá, TP tới gần
+                    if dist > 12 and now - farmLastTP > 0.3 then
+                        farmLastTP = now
+                        teleportTo(npcPos)
+                    end
+                    -- Đánh liên tục
+                    if now - farmLastAttack > 0.25 then
+                        farmLastAttack = now
+                        attackNPC(farmTarget.model)
+                    end
+                end
+            else
+                -- NPC chết, quét lại ngay
+                farmTarget = nil
+                farmLastScan = 0
+            end
+        end
+    end
+end)
+
+-- ========================================================
+-- UI
+-- ========================================================
+local MainPanel, TPMenu, FarmMenu, buildTPList, buildFarmList
 
 local function makeDrag(handle, target)
     local dragging, startPos, startTarget = false, nil, nil
@@ -1277,13 +1476,40 @@ local function buildUI()
         updateFOVCircle()
     end)
 
-    local fovSlider = addSlider("Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
+    addSlider("Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
         Config.AimbotFOV = v
         updateFOVCircle()
     end)
 
-    local rangeSlider = addSlider("Camera Range", 100, 1500, Config.CameraLockRange, function(v)
+    addSlider("Camera Range", 100, 1500, Config.CameraLockRange, function(v)
         Config.CameraLockRange = v
+    end)
+
+    -- AUTO FARM
+    addToggle("Auto Farm Candy", Config.AutoFarmCandy, function(v)
+        Config.AutoFarmCandy = v
+        if v then
+            print("[NGPHU HUB] Auto Farm Candy: BẬT (Level " .. Config.CandyMinLevel .. "-" .. Config.CandyMaxLevel .. ")")
+        else
+            print("[NGPHU HUB] Auto Farm Candy: TẮT")
+            farmTarget = nil
+        end
+    end)
+
+    addSlider("Candy Min Level", 1, 100, Config.CandyMinLevel, function(v)
+        Config.CandyMinLevel = v
+        if Config.CandyMinLevel > Config.CandyMaxLevel then
+            Config.CandyMaxLevel = Config.CandyMinLevel
+        end
+    end)
+    addSlider("Candy Max Level", 1, 200, Config.CandyMaxLevel, function(v)
+        Config.CandyMaxLevel = v
+        if Config.CandyMaxLevel < Config.CandyMinLevel then
+            Config.CandyMinLevel = Config.CandyMaxLevel
+        end
+    end)
+    addSlider("Candy Radius", 50, 1000, Config.CandyFarmRadius, function(v)
+        Config.CandyFarmRadius = v
     end)
 
     addButton("Teleport All Đảo", Color3.fromRGB(50, 100, 180), function()
@@ -1333,9 +1559,6 @@ local function buildUI()
                 or math.abs(NBtn.Position.Y.Offset - nStart.Y.Offset) > 10
             if not moved then
                 MainPanel.Visible = not MainPanel.Visible
-                if MainPanel.Visible and fovSlider then
-                    fovSlider.setValue(Config.AimbotFOV)
-                end
             end
             nStart = nil
         end
@@ -1478,6 +1701,6 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - ĐÃ XOÁ Silent Aim")
 print("   - Camera Lock LUÔN BẬT, chỉ nhả khi chạm màn hình")
-print("   - Tự aim lại sau 0.5s kể từ khi nhả tay")
+print("   - Auto Farm Candy: quét NPC level 5-50 quanh vị trí, TP tới & đánh liên tục")
+print("   - Bật/tắt trong menu chính")
