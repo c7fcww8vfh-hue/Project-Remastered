@@ -1620,6 +1620,8 @@ local function buildUI()
 end
 
 pcall(buildUI)
-updateFOVprint("✅ NGPHU HUB " .. VERSION .. " đã load!")
+updateFOVCircle()
+
+print("✅ NGPHU HUB " .. VERSION .. " đã load!")
 print("   - Camera Lock giống V16.4: bám nhân vật, trong 1 đảo & FOV")
 print("   - Nhả camera khi giữ màn hình")
