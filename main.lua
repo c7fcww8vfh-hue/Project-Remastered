@@ -1,11 +1,12 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V24.7 - AUTO HAKI + FAST ATTACK FARM + RANDOM FULL CHOICE
+    🛠️ NGPHU HUB V25.1 - HOVER FARM + WEAPON SELECT MENU
     ========================================================
-    - Auto Haki (phím J) khi mở script + check định kỳ
-    - Farm Candy tự bật Siêu Cấp Fast Attack, tắt theo Farm
-    - Auto Rương: TP + nhảy vài lần để nhận tiền
-    - Auto Random Fruit chuẩn Blox Fruits (Cousin/Magic Elf + Full Choice)
+    - Farm Max Level: bay trên đầu quái đúng tầm M1
+    - Mục Set Vũ Khí Farm: list menu 3 lựa chọn
+      Kiếm / Melee / Fruit
+    - Tự equip vũ khí đã chọn khi farm
+    - Hitbox to 12x12x12 giúp M1 dính chắc
     ========================================================
 ]]
 
@@ -37,8 +38,8 @@ pcall(function()
     end
 end)
 
-local VERSION = "V24.7"
-local CFG_FILE = "NGPHU_HUB_V24.cfg"
+local VERSION = "V25.1"
+local CFG_FILE = "NGPHU_HUB_V25.cfg"
 
 -- ========================================================
 -- CONFIG MẶC ĐỊNH
@@ -66,7 +67,7 @@ local Config = {
     CandyMinLevel     = 5,
     CandyMaxLevel     = 200,
     AutoEquipWeapon   = true,
-    WeaponType        = "Sword",
+    WeaponType        = "Sword",  -- "Sword" | "Melee" | "Fruit"
     M1Reach           = 6.0,
     HoverOffset       = 4.5,
 
@@ -74,10 +75,10 @@ local Config = {
     BuyRaceReroll     = false,
     BuyX2Exp          = false,
     AutoRandomCandy   = false,
-    AutoRandomFruit   = false,   -- Random Fruit chuẩn Blox Fruits
+    AutoRandomFruit   = false,
 
-    -- AUTO HAKI
-    AutoHaki          = true,    -- Tự bật khi mở script
+    -- AUTO HAKI (thủ công)
+    AutoHaki          = false,
 
     -- AUTO CHEST / BOSS
     AutoChest         = false,
@@ -125,23 +126,23 @@ local function saveConfig()
 end
 
 -- ========================================================
--- SEA 1 + KHO ĐỒ
+-- SEA 1 + QUEST TABLE
 -- ========================================================
 local Sea1Islands = {
-    { idx = 1,  name = "Đảo Khởi Đầu",        minLv = 5,   maxLv = 5,   quest = "Bandit",          questLv = 0,   fallback = Vector3.new(979.8, 16.5, 1429.0),  heightOffset = 5  },
-    { idx = 2,  name = "Rừng Rậm (Jungle)",   minLv = 14,  maxLv = 25,  quest = "Monkey",          questLv = 0,   fallback = Vector3.new(-1612.8, 36.9, 149.1),  heightOffset = 5  },
-    { idx = 3,  name = "Làng Hải Tặc",        minLv = 35,  maxLv = 100, quest = "Pirate",          questLv = 30,  fallback = Vector3.new(-1181.3, 4.8, 3803.5),  heightOffset = 5  },
-    { idx = 4,  name = "Sa Mạc (Desert)",     minLv = 60,  maxLv = 75,  quest = "Desert Bandit",   questLv = 55,  fallback = Vector3.new(-1404.4, 45.5, 4775.5), heightOffset = 5  },
-    { idx = 5,  name = "Làng Băng (Frozen)",  minLv = 90,  maxLv = 110, quest = "Snow Bandit",     questLv = 85,  fallback = Vector3.new(1154.7, 76.2, -1319.9), heightOffset = 5  },
-    { idx = 6,  name = "Pháo Đài Hải Quân",   minLv = 120, maxLv = 130, quest = "Chief Petty Officer", questLv = 115, fallback = Vector3.new(-5041.9, 47.2, -8076.6),heightOffset = 5  },
-    { idx = 7,  name = "Đảo Trời (Skylands)", minLv = 150, maxLv = 175, quest = "Sky Bandit",      questLv = 145, fallback = Vector3.new(-4619.5, 199.1, -1941.2),heightOffset = 15 },
-    { idx = 8,  name = "Đấu Trường (Colosseum)", minLv = 250, maxLv = 275, quest = "Toga Warrior", questLv = 245, fallback = Vector3.new(-1417.4, 212.4, -2885.3), heightOffset = 5 },
-    { idx = 9,  name = "Làng Dung Nham",      minLv = 300, maxLv = 350, quest = "Military Soldier", questLv = 295, fallback = Vector3.new(-5215.6, 33.2, -4473.8), heightOffset = 5 },
-    { idx = 10, name = "Thành Phố Dưới Biển", minLv = 375, maxLv = 425, quest = "Fishman Warrior", questLv = 370, fallback = Vector3.new(6098.2, -1439.5, -1682.5), heightOffset = 15 },
-    { idx = 11, name = "Đảo Trời Trên Cao",   minLv = 450, maxLv = 575, quest = "God's Guard",     questLv = 445, fallback = Vector3.new(-4619.5, 400.0, -1941.2), heightOffset = 35 },
+    { idx = 1,  name = "Đảo Khởi Đầu",        minLv = 5,   maxLv = 5,   quest = "Bandit",             questLv = 0,   fallback = Vector3.new(979.8, 16.5, 1429.0),  heightOffset = 5  },
+    { idx = 2,  name = "Rừng Rậm (Jungle)",   minLv = 14,  maxLv = 25,  quest = "Monkey",             questLv = 0,   fallback = Vector3.new(-1612.8, 36.9, 149.1),  heightOffset = 5  },
+    { idx = 3,  name = "Làng Hải Tặc",        minLv = 35,  maxLv = 100, quest = "Pirate",             questLv = 30,  fallback = Vector3.new(-1181.3, 4.8, 3803.5),  heightOffset = 5  },
+    { idx = 4,  name = "Sa Mạc (Desert)",     minLv = 60,  maxLv = 75,  quest = "Desert Bandit",      questLv = 55,  fallback = Vector3.new(-1404.4, 45.5, 4775.5), heightOffset = 5  },
+    { idx = 5,  name = "Làng Băng (Frozen)",  minLv = 90,  maxLv = 110, quest = "Snow Bandit",        questLv = 85,  fallback = Vector3.new(1154.7, 76.2, -1319.9), heightOffset = 5  },
+    { idx = 6,  name = "Pháo Đài Hải Quân",   minLv = 120, maxLv = 130, quest = "Chief Petty Officer",questLv = 115, fallback = Vector3.new(-5041.9, 47.2, -8076.6),heightOffset = 5  },
+    { idx = 7,  name = "Đảo Trời (Skylands)", minLv = 150, maxLv = 175, quest = "Sky Bandit",         questLv = 145, fallback = Vector3.new(-4619.5, 199.1, -1941.2),heightOffset = 15 },
+    { idx = 8,  name = "Đấu Trường (Colosseum)", minLv = 250, maxLv = 275, quest = "Toga Warrior",   questLv = 245, fallback = Vector3.new(-1417.4, 212.4, -2885.3), heightOffset = 5 },
+    { idx = 9,  name = "Làng Dung Nham",      minLv = 300, maxLv = 350, quest = "Military Soldier",   questLv = 295, fallback = Vector3.new(-5215.6, 33.2, -4473.8), heightOffset = 5 },
+    { idx = 10, name = "Thành Phố Dưới Biển", minLv = 375, maxLv = 425, quest = "Fishman Warrior",    questLv = 370, fallback = Vector3.new(6098.2, -1439.5, -1682.5), heightOffset = 15 },
+    { idx = 11, name = "Đảo Trời Trên Cao",   minLv = 450, maxLv = 575, quest = "God's Guard",        questLv = 445, fallback = Vector3.new(-4619.5, 400.0, -1941.2), heightOffset = 35 },
     { idx = 12, name = "Thành Phố Đài Phun Nước", minLv = 625, maxLv = 675, quest = "Galley Pirate", questLv = 620, fallback = Vector3.new(5242.0, 35.2, 4045.3), heightOffset = 5 },
-    { idx = 13, name = "Thị Trấn Giữa",       minLv = 0,   maxLv = 0,   quest = nil,               questLv = 0,   fallback = Vector3.new(-690.3, 15.1, 1582.2), heightOffset = 10 },
-    { idx = 14, name = "Kho Đồ (Tự Mở)",      minLv = 0,   maxLv = 0,   quest = nil,               questLv = 0,   fallback = Vector3.new(-675.0, 20.0, 1650.0), heightOffset = 5  },
+    { idx = 13, name = "Thị Trấn Giữa",       minLv = 0,   maxLv = 0,   quest = nil,                  questLv = 0,   fallback = Vector3.new(-690.3, 15.1, 1582.2), heightOffset = 10 },
+    { idx = 14, name = "Kho Đồ (Tự Mở)",      minLv = 0,   maxLv = 0,   quest = nil,                  questLv = 0,   fallback = Vector3.new(-675.0, 20.0, 1650.0), heightOffset = 5  },
 }
 
 local AllIslands = {}
@@ -1135,73 +1136,6 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- AUTO HAKI (PHÍM J)
--- ========================================================
-local function pressHakiKey()
-    if not VirtualInputManager then return end
-    pcall(function()
-        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.J, false, game)
-        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.J, false, game)
-    end)
-end
-
-local function isHakiActive()
-    local char = LocalPlayer.Character
-    if not char then return false end
-    -- Kiểm tra attribute / value
-    for _, d in ipairs(char:GetDescendants()) do
-        if d:IsA("StringValue") or d:IsA("BoolValue") or d:IsA("NumberValue") then
-            local n = string.lower(d.Name)
-            if n:find("haki") or n:find("busoshoku") or n:find("kenbunshoku") then
-                if type(d.Value) == "boolean" then return d.Value end
-                if type(d.Value) == "string" then
-                    local s = d.Value:lower()
-                    if s == "true" or s == "on" or s == "bật" then return true end
-                end
-            end
-        end
-        if d:IsA("TextLabel") then
-            local t = string.lower(tostring(d.Text or ""))
-            if t:find("haki") and (t:find("on") or t:find("bật") or t:find("active")) then
-                return true
-            end
-        end
-    end
-    -- Kiểm tra GUI player
-    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if pg then
-        for _, d in ipairs(pg:GetDescendants()) do
-            if d:IsA("TextLabel") or d:IsA("TextButton") then
-                local t = string.lower(tostring(d.Text or ""))
-                if t:find("haki") and (t:find("bật") or t:find("on") or t:find("active")) then
-                    return true
-                end
-            end
-        end
-    end
-    return false
-end
-
--- Auto Haki khi mở script
-task.spawn(function()
-    task.wait(2)
-    if Config.AutoHaki and not isHakiActive() then
-        pressHakiKey()
-        print("[Auto Haki] Đã bật Haki (phím J)")
-    end
-end)
-
--- Auto Haki check định kỳ
-task.spawn(function()
-    while true do
-        task.wait(5)
-        if Config.AutoHaki and not isHakiActive() then
-            pressHakiKey()
-        end
-    end
-end)
-
--- ========================================================
 -- WEAPON SYSTEM
 -- ========================================================
 local function getAllTools()
@@ -1588,24 +1522,23 @@ local function expandHitbox(model)
 end
 
 -- ========================================================
--- RANDOM FRUIT / CANDY (FULL CHOICE - LOGIC BLOX FRUITS)
+-- RANDOM FRUIT / CANDY (FULL CHOICE)
 -- ========================================================
 local function randomFruitFullChoice()
     pcall(function()
         local remotes = ReplicatedStorage:FindFirstChild("Remotes")
         local commF = remotes and remotes:FindFirstChild("CommF_")
         if not commF then return end
-        -- Logic Blox Fruits: Cousin Buy + Random + tất cả các lựa chọn đầu
-        commF:InvokeServer("Cousin", "Buy")           -- Mua trái từ Cousin
-        commF:InvokeServer("Cousin", "Random")        -- Random trái từ Cousin
-        commF:InvokeServer("Cousin", "Random", true)  -- Random nâng cao
-        commF:InvokeServer("Cousin", "RandomFruit")   -- Tên khác
-        commF:InvokeServer("Cousin", "Candy")         -- Random Candy cho Fruit
-        commF:InvokeServer("Cousin", "Buy", "Random") -- Combo
-        commF:InvokeServer("RandomFruit")             -- Fallback 1
-        commF:InvokeServer("RandomCandy")             -- Fallback 2
-        commF:InvokeServer("Random", "Fruit")         -- Fallback 3
-        commF:InvokeServer("BuyRandomFruit")          -- Fallback 4
+        commF:InvokeServer("Cousin", "Buy")
+        commF:InvokeServer("Cousin", "Random")
+        commF:InvokeServer("Cousin", "Random", true)
+        commF:InvokeServer("Cousin", "RandomFruit")
+        commF:InvokeServer("Cousin", "Candy")
+        commF:InvokeServer("Cousin", "Buy", "Random")
+        commF:InvokeServer("RandomFruit")
+        commF:InvokeServer("RandomCandy")
+        commF:InvokeServer("Random", "Fruit")
+        commF:InvokeServer("BuyRandomFruit")
     end)
 end
 
@@ -1631,7 +1564,6 @@ local farmLastEquip = 0
 local farmIslandIdx = 1
 local farmLastIslandChange = 0
 local fastAttackLastTime = 0
-local fastAttackActive = false
 
 local questPhase = "idle"
 local questCurrentIsland = nil
@@ -1786,17 +1718,14 @@ local function updateAutoFarmMaxLevel()
 end
 
 -- ========================================================
--- SIÊU CẤP FAST ATTACK (chỉ chạy khi Farm Candy bật)
+-- SIÊU CẤP FAST ATTACK (chỉ chạy khi Farm bật)
 -- ========================================================
 task.spawn(function()
     while true do
         task.wait(0.005)
-        -- Chỉ chạy khi Farm Candy HOẶC Farm Max Level đang bật
         if not (Config.AutoFarmCandy or Config.AutoFarmMaxLv) then
-            fastAttackActive = false
             continue
         end
-        fastAttackActive = true
         if not LocalPlayer.Character then continue end
 
         local now = os.clock()
@@ -1824,7 +1753,6 @@ task.spawn(function()
                     teleportToPosition(pos + Vector3.new(0, 5, 0))
                     task.wait(0.3)
                 end
-                -- Nhảy vài lần để nhận tiền
                 jumpForChest()
             end
         end
@@ -1897,7 +1825,6 @@ task.spawn(function()
         end
         if not LocalPlayer.Character then continue end
 
-        -- Random Fruit full choice (không cần NPC cũng chạy)
         if Config.AutoRandomFruit then
             randomFruitFullChoice()
         end
@@ -1952,7 +1879,6 @@ task.spawn(function()
                 end
             end
         else
-            -- Fallback remote
             pcall(function()
                 local remotes = ReplicatedStorage:FindFirstChild("Remotes")
                 local commF = remotes and remotes:FindFirstChild("CommF_")
@@ -1973,7 +1899,7 @@ task.spawn(function()
     end
 end)
 
--- Farm Loop (FIX: TP bãi quái Lv 5-200 + bay trên đầu vừa tầm M1 + Fast Attack)
+-- Farm Loop (Hover vừa tầm M1 + Fast Attack)
 task.spawn(function()
     while true do
         task.wait(0.15)
@@ -2011,7 +1937,6 @@ task.spawn(function()
             if #list > 0 then
                 farmTarget = list[1]
             else
-                -- Quét toàn bản đồ
                 local anywhere = findNPCAnywhere(minLv, maxLv)
                 if anywhere then
                     local pos = getNPCPos(anywhere)
@@ -2076,9 +2001,10 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- UI V24.7
+-- UI V25.1 + POPUP WEAPON SELECT
 -- ========================================================
 local MainPanel
+local WeaponPopup
 
 local COLORS = {
     Bg        = Color3.fromRGB(14, 14, 18),
@@ -2483,6 +2409,94 @@ local function createWelcomeBanner(parent)
     return banner
 end
 
+-- ========================================================
+-- POPUP WEAPON SELECT MENU
+-- ========================================================
+local function createWeaponPopup(parent, title, options, onSelect)
+    local popup = Instance.new("Frame")
+    popup.Name = "WeaponPopup"
+    popup.Size = UDim2.new(0, 240, 0, 170)
+    popup.Position = UDim2.new(0.5, -120, 0.5, -85)
+    popup.BackgroundColor3 = COLORS.Bg
+    popup.BorderSizePixel = 0
+    popup.Active = true
+    popup.Visible = false
+    popup.ZIndex = 20
+    popup.Parent = parent
+    Instance.new("UICorner", popup).CornerRadius = UDim.new(0, 10)
+    local pStroke = Instance.new("UIStroke", popup)
+    pStroke.Color = COLORS.Red
+    pStroke.Thickness = 1.2
+    pStroke.Transparency = 0.25
+
+    local header = Instance.new("Frame")
+    header.Size = UDim2.new(1, 0, 0, 30)
+    header.BackgroundColor3 = COLORS.Sidebar
+    header.BorderSizePixel = 0
+    header.Parent = popup
+    Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
+
+    local hLbl = Instance.new("TextLabel")
+    hLbl.Size = UDim2.new(1, -36, 1, 0)
+    hLbl.Position = UDim2.new(0, 10, 0, 0)
+    hLbl.BackgroundTransparency = 1
+    hLbl.Text = title
+    hLbl.TextColor3 = COLORS.Red
+    hLbl.TextSize = 12
+    hLbl.Font = Enum.Font.GothamBold
+    hLbl.TextXAlignment = Enum.TextXAlignment.Left
+    hLbl.Parent = header
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 22, 0, 22)
+    closeBtn.Position = UDim2.new(1, -26, 0, 4)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+    closeBtn.Text = "✕"
+    closeBtn.TextColor3 = COLORS.Text
+    closeBtn.TextSize = 12
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.AutoButtonColor = false
+    closeBtn.Parent = header
+    Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
+    closeBtn.MouseButton1Click:Connect(function() popup.Visible = false end)
+
+    local listFrame = Instance.new("Frame")
+    listFrame.Size = UDim2.new(1, -12, 1, -40)
+    listFrame.Position = UDim2.new(0, 6, 0, 34)
+    listFrame.BackgroundTransparency = 1
+    listFrame.Parent = popup
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Padding = UDim.new(0, 4)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Parent = listFrame
+
+    for _, opt in ipairs(options) do
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 36)
+        btn.BackgroundColor3 = COLORS.Card
+        btn.BorderSizePixel = 0
+        btn.Text = opt.icon .. "  " .. opt.label
+        btn.TextColor3 = COLORS.Text
+        btn.TextSize = 12
+        btn.Font = Enum.Font.GothamBold
+        btn.AutoButtonColor = false
+        btn.Parent = listFrame
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        local bStroke = Instance.new("UIStroke", btn)
+        bStroke.Color = COLORS.Border
+        bStroke.Thickness = 1
+        bStroke.Transparency = 0.5
+        btn.MouseEnter:Connect(function() btn.BackgroundColor3 = COLORS.CardHover end)
+        btn.MouseLeave:Connect(function() btn.BackgroundColor3 = COLORS.Card end)
+        btn.MouseButton1Click:Connect(function()
+            onSelect(opt.value)
+            popup.Visible = false
+        end)
+    end
+
+    return popup
+end
+
 local function buildUI()
     MenuGui = Instance.new("ScreenGui")
     MenuGui.Name = "NGPHU_HUB_" .. VERSION
@@ -2850,15 +2864,10 @@ local function buildUI()
     end)
 
     createSectionHeader(FarmPage, "🗡", "Farm - Chọn Vũ Khí")
-    createActionRow(FarmPage, "🗡", "Chế độ vũ khí: " .. Config.WeaponType, "Bấm để chuyển Sword → Melee → Fruit", function()
-        if Config.WeaponType == "Sword" then
-            Config.WeaponType = "Melee"
-        elseif Config.WeaponType == "Melee" then
-            Config.WeaponType = "Fruit"
-        else
-            Config.WeaponType = "Sword"
+    createActionRow(FarmPage, "🗡", "Set vũ khí Farm: " .. Config.WeaponType, "Bấm để mở danh sách Kiếm / Melee / Fruit", function()
+        if WeaponPopup then
+            WeaponPopup.Visible = not WeaponPopup.Visible
         end
-        print("[NGPHU HUB] Chuyển vũ khí: " .. Config.WeaponType)
     end)
 
     -- 3. PVP
@@ -2990,9 +2999,6 @@ local function buildUI()
     createToggleRow(MiscPage, "📦", "Auto Hitbox Farm", "Tự phóng to Hitbox quái để dễ đánh", Config.AutoHitboxFarm, function(v)
         Config.AutoHitboxFarm = v
     end)
-    createToggleRow(MiscPage, "🥋", "Auto Haki (Phím J)", "Tự bật Haki khi mở script & kiểm tra định kỳ", Config.AutoHaki, function(v)
-        Config.AutoHaki = v
-    end)
 
     -- 6. VISUAL (ESP ALL)
     local VisualPage = createPage("visual")
@@ -3050,12 +3056,11 @@ local function buildUI()
     infoLbl.RichText = true
     infoLbl.Text = string.format(
         "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
-        "• Auto Haki (J): bật khi mở script + check định kỳ\n" ..
-        "• Farm Candy tự bật Siêu Cấp Fast Attack, tắt theo\n" ..
-        "• Auto Rương: TP + nhảy vài lần nhận tiền\n" ..
-        "• Random Fruit chuẩn Blox Fruits (Full Choice)\n" ..
-        "• Magic Elf: Reroll / X2 EXP / Random Candy\n" ..
-        "• Quest Logic Blox Fruits + Lv 750 farm 650\n" ..
+        "• Farm Max Lv: bay trên đầu quái vừa tầm M1\n" ..
+        "• Mục Set Vũ Khí: Kiếm / Melee / Fruit\n" ..
+        "• Tự equip vũ khí đã chọn khi farm\n" ..
+        "• Hitbox to 12x12x12 giúp M1 dính chắc\n" ..
+        "• Quest Logic chuẩn Blox Fruits\n" ..
         "• M1 ẩn chuột góc trái tràn mép (x=6, y=50%%)",
         VERSION
     )
@@ -3076,6 +3081,17 @@ local function buildUI()
     addNavItem("player", "👤", "Player")
     addNavItem("game",   "🎮", "Game")
     addNavItem("info",   "ℹ", "Thông Tin")
+
+    -- WEAPON POPUP
+    WeaponPopup = createWeaponPopup(MenuGui, "Chọn Vũ Khí Farm", {
+        { icon = "🗡", label = "Kiếm (Sword)", value = "Sword" },
+        { icon = "🥊", label = "Melee (Đấm tay)", value = "Melee" },
+        { icon = "🍎", label = "Fruit (Trái Ác Quỷ)", value = "Fruit" },
+    }, function(value)
+        Config.WeaponType = value
+        print("[NGPHU HUB] Đã chọn vũ khí Farm: " .. value)
+        saveConfig()
+    end)
 
     setTab("home")
     makeDrag(logoRow, MainPanel)
@@ -3121,7 +3137,7 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Auto Haki (phím J) khi mở script + check định kỳ")
-print("   - Farm Candy tự bật Siêu Cấp Fast Attack, tắt theo")
-print("   - Auto Rương: TP + nhảy vài lần nhận tiền")
-print("   - Auto Random Fruit chuẩn Blox Fruits (Full Choice)")
+print("   - Farm Max Lv: bay trên đầu quái đúng tầm M1")
+print("   - Mục Set Vũ Khí Farm: Kiếm / Melee / Fruit (list menu)")
+print("   - Tự equip vũ khí đã chọn khi farm")
+print("   - Hitbox to 12x12x12 giúp M1 dính chắc")
