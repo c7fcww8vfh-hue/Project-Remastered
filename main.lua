@@ -1,11 +1,10 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V22.6 - FIX CAMERA LOCK + AUTO FARM CANDY ISLANDS
+    🛠️ NGPHU HUB V22.7 - CAMERA LOCK FIX HOÀN CHỈNH
     ========================================================
-    - FIX Camera Lock: aim mượt, không xoay vòng, có Speed slider
-    - Xoá Camera Range (dùng FOV + khoảng cách mặc định)
-    - Auto Farm Candy: TP đến 4 đảo có quái level 5-50
-      (Starter Pirate, Starter Marine, Jungle, Pirate Village)
+    - Camera Lock CHỈ nhả khi chạm VÀ xoay màn hình
+    - Aim lại ngay khi thả tay (hoặc sau 0.5s nếu vẫn giữ)
+    - Fix drift: dùng getAimPoint trực tiếp + CFrame rotate-only
     ========================================================
 ]]
 
@@ -37,7 +36,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V22.6"
+local VERSION = "V22.7"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -59,16 +58,14 @@ local Config = {
 
     AimbotFOV        = 360,
 
-    CameraSmooth      = 0.35,   -- 0.05 chậm -> 1.0 nhanh
-    CameraReleaseDelay = 0.5,
+    CameraSmooth      = 0.35,
+    CameraReleaseDelay = 0.5,   -- aim lại sau 0.5s nếu vẫn giữ tay
 
     RequirePvP        = false,
 
-    -- AUTO FARM
     AutoFarmCandy     = false,
     CandyMinLevel     = 5,
     CandyMaxLevel     = 50,
-    CandyLoopAll      = true,   -- TP qua 4 đảo luân phiên
 
     ESP_BoxScale   = 1.0,
     ESP_LiftScale  = 0.0,
@@ -172,10 +169,9 @@ local SeaRemotes = {
     ["🚢 Sea 3 (Zou)"]       = "TravelZou",
 }
 
--- 4 ĐẢO CHO AUTO FARM CANDY (có quái level 5-50)
 local CandyFarmIslands = {
     { name = "Đảo khởi đầu hải tặc", cf = Sea1Islands["1. Starter Island"] },
-    { name = "Đảo khởi đầu hải quân", cf = CFrame.new(979.8, 16.5, 1429.0) }, -- Starter Marine cùng đảo
+    { name = "Đảo khởi đầu hải quân", cf = CFrame.new(979.8, 16.5, 1429.0) },
     { name = "Đảo rừng (Jungle)",     cf = Sea1Islands["2. Jungle"] },
     { name = "Đảo làng hải tặc",      cf = Sea1Islands["3. Pirate Village"] },
 }
@@ -232,12 +228,20 @@ local function updateFOVCircle()
 end
 
 -- ========================================================
--- THEO DÕI GIỮ MÀN HÌNH
+-- THEO DÕI CHẠM + XOAY MÀN HÌNH
+-- - screenHeld: có ngón tay trên màn hình
+-- - screenRotating: ngón tay đang DI CHUYỂN (xoay camera)
+-- - Camera lock CHỈ nhả khi screenRotating = true
+-- - Khi thả tay (screenHeld = false) -> aim lại NGAY
 -- ========================================================
 local MenuGui
 local screenHeld = false
+local screenRotating = false
 local activeTouches = 0
-local lastReleaseTime = 0
+local lastTouchPos = nil
+local lastTouchMoveTime = 0
+local ROTATE_THRESHOLD = 8      -- pixel di chuyển để coi là xoay
+local RELEASE_DELAY_AFTER_ROTATE = 0.1  -- aim lại sau 0.1s khi ngừng xoay (vẫn giữ tay)
 
 local function isPointInOurGui(x, y)
     if not MenuGui then return false end
@@ -255,6 +259,22 @@ UserInputService.InputBegan:Connect(function(input)
         if not isPointInOurGui(input.Position.X, input.Position.Y) then
             activeTouches = activeTouches + 1
             screenHeld = true
+            lastTouchPos = Vector2.new(input.Position.X, input.Position.Y)
+        end
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseMovement then
+        if screenHeld and lastTouchPos then
+            local cur = Vector2.new(input.Position.X, input.Position.Y)
+            local delta = (cur - lastTouchPos).Magnitude
+            if delta > ROTATE_THRESHOLD then
+                screenRotating = true
+                lastTouchMoveTime = os.clock()
+                lastTouchPos = cur
+            end
         end
     end
 end)
@@ -265,7 +285,8 @@ UserInputService.InputEnded:Connect(function(input)
         activeTouches = math.max(0, activeTouches - 1)
         if activeTouches == 0 then
             screenHeld = false
-            lastReleaseTime = os.clock()
+            screenRotating = false
+            lastTouchPos = nil
         end
     end
 end)
@@ -663,20 +684,6 @@ local function getCachedBox(player)
     return minX, minY, maxX, maxY
 end
 
-local function getESPCameraAimPoint(player)
-    if not Camera then return nil end
-    local minX, minY, maxX, maxY = getCachedBox(player)
-    if not minX then return nil end
-    local boxCX = (minX + maxX) / 2
-    local boxH = maxY - minY
-    local boxCY = minY + boxH * Config.Camera_AimHeightRatio
-    local ray = Camera:ViewportPointToRay(boxCX, boxCY)
-    local basePt = getAimPoint(player)
-    if not basePt then return nil end
-    local aimDepth = (basePt - Camera.CFrame.Position).Magnitude
-    return ray.Origin + ray.Direction * aimDepth
-end
-
 -- ========================================================
 -- SKELETON / LINE / FOV
 -- ========================================================
@@ -934,8 +941,11 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- CAMERA LOCK - FIX: AIM MƯỢT, KHÔNG XOAY VÒNG
--- Dùng direct CFrame lookAt với Lerp chuẩn (không dùng lookAt + lerp sai)
+-- CAMERA LOCK - FIX HOÀN CHỈNH
+-- - CHỈ nhả khi đang XOAY màn hình (screenRotating = true)
+-- - Khi thả tay -> aim lại NGAY
+-- - Nếu vẫn giữ tay nhưng ngừng xoay -> aim lại sau 0.1s
+-- - Rotate-only CFrame để không drift
 -- ========================================================
 local function findClosestTargetForCamera()
     local best, bestDist = nil, math.huge
@@ -946,7 +956,7 @@ local function findClosestTargetForCamera()
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            local aimPt = getAimPoint(p)  -- dùng aim point thật (không qua ESP box để tránh drift)
+            local aimPt = getAimPoint(p)
             if hum and hum.Health > 0 and aimPt then
                 if not Config.RequirePvP or isPlayerInPvP(p) then
                     local dist = (aimPt - myPos).Magnitude
@@ -960,28 +970,59 @@ local function findClosestTargetForCamera()
     return best
 end
 
--- Áp dụng aim bằng cách lerp CFrame camera trực tiếp, KHÔNG can thiệp character
+-- Biến lưu target để tránh đổi target liên tục
+local camLockTarget = nil
+local camLockTargetChangeTime = 0
+
 RunService.RenderStepped:Connect(function()
     if not LocalPlayer.Character then return end
-    if screenHeld then return end
-    if lastReleaseTime > 0 and (os.clock() - lastReleaseTime) < Config.CameraReleaseDelay then
+
+    -- Điều kiện NHẢ camera:
+    -- 1. Đang xoay màn hình (screenRotating = true) -> NHẢ
+    -- 2. Đã thả tay xong (screenHeld = false) -> AIM LẠI
+    -- 3. Đang giữ tay nhưng ngừng xoay > 0.1s -> AIM LẠI
+    local now = os.clock()
+    local shouldAim = true
+
+    if screenRotating then
+        -- Đang xoay -> nhả
+        shouldAim = false
+        lastTouchMoveTime = now
+    elseif screenHeld then
+        -- Đang giữ tay nhưng ngừng xoay
+        if (now - lastTouchMoveTime) < RELEASE_DELAY_AFTER_ROTATE then
+            -- Vẫn trong thời gian xoay -> nhả
+            shouldAim = false
+        end
+        -- Nếu đã ngừng xoay > 0.1s -> aim lại
+    end
+
+    if not shouldAim then
+        -- Reset target để khi aim lại sẽ chọn target mới nếu cần
         return
     end
 
-    local target = findClosestTargetForCamera()
-    if not target then return end
-    local aimPt = getAimPoint(target)
-    if not aimPt then return end
+    -- Chọn target (ổn định 0.3s để không nhảy)
+    if not camLockTarget or not camLockTarget.Character
+    or (now - camLockTargetChangeTime) > 0.3 then
+        local newTarget = findClosestTargetForCamera()
+        camLockTarget = newTarget
+        camLockTargetChangeTime = now
+    end
+
+    if not camLockTarget then return end
+    local aimPt = getAimPoint(camLockTarget)
+    if not aimPt then
+        camLockTarget = nil
+        return
+    end
 
     local camPos = Camera.CFrame.Position
-    local dir = aimPt - camPos
-    if dir.Magnitude < 0.1 then return end
     local lookAt = CFrame.lookAt(camPos, aimPt)
-
-    -- Lấy góc hiện tại và góc đích, lerp từng bước nhỏ theo Config.CameraSmooth
     local curCF = Camera.CFrame
+
+    -- Lerp chỉ rotation, giữ nguyên position
     local newCF = curCF:Lerp(lookAt, Config.CameraSmooth)
-    -- Đảm bảo giữ nguyên vị trí camera (chỉ xoay)
     newCF = CFrame.new(camPos) * (newCF - newCF.Position)
     Camera.CFrame = newCF
 end)
@@ -990,7 +1031,6 @@ end)
 -- AUTO FARM CANDY - TP QUA 4 ĐẢO
 -- ========================================================
 local farmTarget = nil
-local farmLastScan = 0
 local farmLastAttack = 0
 local farmLastTP = 0
 local farmIslandIdx = 1
@@ -1097,67 +1137,6 @@ local function scanFarmNPCsNearMe(radius)
     return results
 end
 
-task.spawn(function()
-    while true do
-        task.wait(0.15)
-        if not Config.AutoFarmCandy then continue end
-        if screenHeld then continue end
-        if not LocalPlayer.Character then continue end
-
-        local now = os.clock()
-
-        -- Nếu không có target hoặc target chết -> quét lại / đổi đảo
-        if not farmTarget or not farmTarget.model
-        or not farmTarget.model.Parent
-        or not farmTarget.model:FindFirstChildOfClass("Humanoid")
-        or farmTarget.model:FindFirstChildOfClass("Humanoid").Health <= 0 then
-
-            farmTarget = nil
-
-            -- Quét NPC gần (bán kính 250)
-            local list = scanFarmNPCsNearMe(250)
-            if #list > 0 then
-                farmTarget = list[1]
-            else
-                -- Không có NPC -> TP sang đảo kế tiếp sau 1.5s
-                if now - farmLastIslandChange > 1.5 then
-                    farmLastIslandChange = now
-                    farmIslandIdx = farmIslandIdx + 1
-                    if farmIslandIdx > #CandyFarmIslands then farmIslandIdx = 1 end
-                    local isl = CandyFarmIslands[farmIslandIdx]
-                    if isl and isl.cf then
-                        teleportCF(isl.cf)
-                        print("[Auto Farm Candy] TP -> " .. isl.name)
-                    end
-                end
-            end
-        end
-
-        -- Có target -> TP gần và đánh
-        if farmTarget and farmTarget.model and farmTarget.model.Parent then
-            local hum = farmTarget.model:FindFirstChildOfClass("Humanoid")
-            if hum and hum.Health > 0 then
-                local myRoot = getRoot(LocalPlayer)
-                local npcPos = getNPCPos(farmTarget.model)
-                if myRoot and npcPos then
-                    local dist = (npcPos - myRoot.Position).Magnitude
-                    if dist > 12 and now - farmLastTP > 0.3 then
-                        farmLastTP = now
-                        teleportTo(npcPos)
-                    end
-                    if now - farmLastAttack > 0.25 then
-                        farmLastAttack = now
-                        attackNPC(farmTarget.model)
-                    end
-                end
-            end
-        end
-    end
-end)
-
--- ========================================================
--- TELEPORT
--- ========================================================
 local function teleportCF(cf)
     local char = LocalPlayer.Character
     if not char then return end
@@ -1179,6 +1158,58 @@ local function teleportCF(cf)
         end
     end)
 end
+
+task.spawn(function()
+    while true do
+        task.wait(0.15)
+        if not Config.AutoFarmCandy then continue end
+        if screenRotating then continue end
+        if not LocalPlayer.Character then continue end
+
+        local now = os.clock()
+
+        if not farmTarget or not farmTarget.model
+        or not farmTarget.model.Parent
+        or not farmTarget.model:FindFirstChildOfClass("Humanoid")
+        or farmTarget.model:FindFirstChildOfClass("Humanoid").Health <= 0 then
+            farmTarget = nil
+            local list = scanFarmNPCsNearMe(250)
+            if #list > 0 then
+                farmTarget = list[1]
+            else
+                if now - farmLastIslandChange > 1.5 then
+                    farmLastIslandChange = now
+                    farmIslandIdx = farmIslandIdx + 1
+                    if farmIslandIdx > #CandyFarmIslands then farmIslandIdx = 1 end
+                    local isl = CandyFarmIslands[farmIslandIdx]
+                    if isl and isl.cf then
+                        teleportCF(isl.cf)
+                        print("[Auto Farm Candy] TP -> " .. isl.name)
+                    end
+                end
+            end
+        end
+
+        if farmTarget and farmTarget.model and farmTarget.model.Parent then
+            local hum = farmTarget.model:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local myRoot = getRoot(LocalPlayer)
+                local npcPos = getNPCPos(farmTarget.model)
+                if myRoot and npcPos then
+                    local dist = (npcPos - myRoot.Position).Magnitude
+                    if dist > 12 and now - farmLastTP > 0.3 then
+                        farmLastTP = now
+                        teleportTo(npcPos)
+                    end
+                    if now - farmLastAttack > 0.25 then
+                        farmLastAttack = now
+                        attackNPC(farmTarget.model)
+                    end
+                end
+            end
+        end
+    end
+end)
 
 local function invokeSea(remoteName)
     pcall(function()
@@ -1466,7 +1497,6 @@ local function buildUI()
         Config.CameraSmooth = v
     end, true)
 
-    -- AUTO FARM
     addToggle("Auto Farm Candy", Config.AutoFarmCandy, function(v)
         Config.AutoFarmCandy = v
         if v then
@@ -1680,5 +1710,5 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Camera Lock FIX: aim mượt, có Speed slider")
+print("   - Camera Lock: CHỈ nhả khi XOAY màn hình, aim lại NGAY khi thả tay")
 print("   - Auto Farm Candy: TP qua 4 đảo (Starter Pirate, Starter Marine, Jungle, Pirate Village)")
