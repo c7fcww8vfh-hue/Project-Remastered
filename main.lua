@@ -1,12 +1,12 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V20 - ESP FIX + LV FIX + SKILL CAM 0.03s
+    🛠️ NGPHU HUB V21 - REDZ UI + SKILL CAM FIX + LV/PVP FIX
     ========================================================
-    - Box ESP khớp vị trí Skeleton (CFrame chuẩn, Lift = 0)
-    - Fix quét Level (không đọc nhầm 750 của LocalPlayer)
-    - ESP & Snapline cùng tầm xa, không vẽ line tràn màn hình
-    - Xóa hoàn toàn Click khi dùng chiêu
-    - TEST: Dùng chiêu -> Camera lock player gần nhất 0.03s rồi trả lại
+    - Menu Redz gọn: nút N nổi, panel cuộn, Teleport sub-menu
+    - Bỏ No Cooldown, bỏ Taskbar hotkey
+    - Skill Cam 0.03s chỉ kích hoạt khi dùng chiêu, không chặn skill
+    - Quét Level & PvP toàn diện, không nhầm LocalPlayer
+    - ESP Box khớp Skeleton, giới hạn trong màn hình như Snapline
     ========================================================
 ]]
 
@@ -15,9 +15,6 @@ local Workspace        = game:GetService("Workspace")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage= game:GetService("ReplicatedStorage")
-
-local VirtualInputManager = nil
-pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
 
 local LocalPlayer = Players.LocalPlayer
 local Camera      = Workspace.CurrentCamera
@@ -38,8 +35,8 @@ pcall(function()
     end
 end)
 
-local VERSION = "V20"
-local CFG_FILE = "NGPHU_HUB_V20.cfg"
+local VERSION = "V21"
+local CFG_FILE = "NGPHU_HUB_V21.cfg"
 
 -- ========================================================
 -- CONFIG
@@ -52,8 +49,8 @@ local Config = {
     ShowLevel       = true,
     ShowIsland      = true,
     ShowFOVCircle   = true,
-
     ESPOnlyInFOV    = false,
+
     LevelFilter     = false,
     MinLevel        = 1,
     MaxLevel        = 9999,
@@ -62,21 +59,17 @@ local Config = {
     AimbotFOV        = 360,
     AimbotPriority   = "screen",
 
-    CameraLockEnabled = false,     -- Khóa cam liên tục (mặc định tắt)
-    SkillCamTest      = true,      -- 🔥 Test: dùng chiêu khóa cam 0.03s
+    CameraLockEnabled = false,
+    SkillCamTest      = true,
     SkillCamDuration  = 0.03,
     CameraSmooth      = 10,
 
     RequirePvP        = true,
     AimLockDuration   = 0.35,
 
-    -- Box khớp Skeleton
     ESP_BoxScale   = 1.0,
     ESP_LiftScale  = 0.0,
     Camera_AimHeightRatio = 0.7,
-
-    NoCooldownEnabled = false,
-    TaskbarMinimized  = false,
 
     ColorBox      = Color3.fromRGB(255, 60, 60),
     ColorAlly     = Color3.fromRGB(70, 255, 160),
@@ -85,7 +78,7 @@ local Config = {
     ColorText     = Color3.fromRGB(255, 255, 255),
     ColorFOV      = Color3.fromRGB(255, 60, 60),
     ColorPvP      = Color3.fromRGB(255, 180, 0),
-    ColorNoPvP    = Color3.fromRGB(120, 120, 120),
+    ColorNoPvP    = Color3.fromRGB(140, 140, 140),
 }
 
 local function saveConfig()
@@ -245,7 +238,7 @@ local function getAimPoint(player)
     return nil
 end
 
-local function parseLevelNumber(val)
+local function parseNumber(val)
     if type(val) == "number" then
         if val > 0 then return val end
         return nil
@@ -260,76 +253,98 @@ local function parseLevelNumber(val)
     return nil
 end
 
-local function isLevelName(name)
+local function isLevelKey(name)
     local n = tostring(name):lower()
-    return n:find("level") or n:find("lvl") or n:find("nivel")
-        or n:find("nível") or n:find("cấp") or n == "lv" or n:find("^lv")
+    return n == "level" or n == "lv" or n == "lvl"
+        or n:find("level") or n:find("nivel") or n:find("nível")
+        or n == "cấp" or n:find("cấp")
 end
 
--- 🔥 FIX QUÉT LEVEL: Không quét PlayerGui của người khác
+-- 🔥 QUÉT LEVEL TOÀN DIỆN
 local function computeLevel(player)
     -- 1. leaderstats
     local ls = player:FindFirstChild("leaderstats")
     if ls then
         for _, v in ipairs(ls:GetChildren()) do
-            if v:IsA("ValueBase") and isLevelName(v.Name) then
-                local num = parseLevelNumber(v.Value)
+            if v:IsA("ValueBase") and isLevelKey(v.Name) then
+                local num = parseNumber(v.Value)
                 if num then return num end
             end
         end
     end
 
-    -- 2. Player children & Folders (trừ PlayerGui)
+    -- 2. Attributes của Player
+    local okAttr, attrs = pcall(function() return player:GetAttributes() end)
+    if okAttr and attrs then
+        for k, v in pairs(attrs) do
+            if isLevelKey(k) then
+                local num = parseNumber(v)
+                if num then return num end
+            end
+        end
+    end
+
+    -- 3. Folder/Value trực tiếp trong Player (trừ PlayerGui)
     for _, child in ipairs(player:GetChildren()) do
         if child:IsA("Folder") and child.Name ~= "PlayerGui" then
             for _, v in ipairs(child:GetChildren()) do
-                if v:IsA("ValueBase") and isLevelName(v.Name) then
-                    local num = parseLevelNumber(v.Value)
+                if v:IsA("ValueBase") and isLevelKey(v.Name) then
+                    local num = parseNumber(v.Value)
                     if num then return num end
                 end
             end
-        elseif child:IsA("ValueBase") and isLevelName(child.Name) then
-            local num = parseLevelNumber(child.Value)
+        elseif child:IsA("ValueBase") and isLevelKey(child.Name) then
+            local num = parseNumber(child.Value)
             if num then return num end
         end
     end
 
-    -- 3. Player Attributes
-    for _, attr in ipairs({"Level","level","Lv","lvl","Nivel","Nível","nivel","NIVEL"}) do
-        local num = parseLevelNumber(player:GetAttribute(attr))
-        if num then return num end
-    end
-
-    -- 4. Character
+    -- 4. Character attributes & ValueBase & TextLabel trên đầu
     local char = player.Character
     if char then
-        for _, attr in ipairs({"Level","level","Lv","lvl","Nivel","Nível"}) do
-            local num = parseLevelNumber(char:GetAttribute(attr))
-            if num then return num end
+        local okCAttr, cAttrs = pcall(function() return char:GetAttributes() end)
+        if okCAttr and cAttrs then
+            for k, v in pairs(cAttrs) do
+                if isLevelKey(k) then
+                    local num = parseNumber(v)
+                    if num then return num end
+                end
+            end
         end
+
         for _, d in ipairs(char:GetDescendants()) do
-            if d:IsA("ValueBase") and isLevelName(d.Name) then
-                local num = parseLevelNumber(d.Value)
+            if d:IsA("ValueBase") and isLevelKey(d.Name) then
+                local num = parseNumber(d.Value)
                 if num then return num end
             elseif d:IsA("TextLabel") then
                 local txt = tostring(d.Text)
-                if txt:lower():find("lv") or isLevelName(txt) then
-                    local num = parseLevelNumber(txt)
+                if txt:lower():find("lv") or txt:lower():find("level") then
+                    local num = parseNumber(txt)
                     if num then return num end
                 end
             end
         end
     end
 
-    -- 5. Chỉ quét PlayerGui nếu là LocalPlayer
+    -- 5. Descendants của Player (bỏ PlayerGui)
+    for _, d in ipairs(player:GetDescendants()) do
+        if not d:IsDescendantOf(player:FindFirstChildOfClass("PlayerGui") or player) then
+            if d:IsA("ValueBase") and isLevelKey(d.Name) then
+                local num = parseNumber(d.Value)
+                if num then return num end
+            end
+        end
+    end
+
+    -- 6. Chỉ quét PlayerGui nếu là LocalPlayer
     if player == LocalPlayer then
         local pg = player:FindFirstChildOfClass("PlayerGui")
         if pg then
             for _, d in ipairs(pg:GetDescendants()) do
                 if d:IsA("TextLabel") then
                     local txt = tostring(d.Text)
-                    if txt:lower():find("lv") or isLevelName(txt) then
-                        local num = parseLevelNumber(txt)
+                    if txt:lower():find("lv") or txt:lower():find("level") then
+                        local num = parseNumber(txt)
                         if num then return num end
                     end
                 end
@@ -343,45 +358,55 @@ end
 local function getLevel(player)
     local now = os.clock()
     local c = levelCache[player]
-    if c and (now - c.time) < 1.0 then return c.value end
+    if c and (now - c.time) < 0.5 then return c.value end
     local v = computeLevel(player)
     levelCache[player] = { value = v, time = now }
     return v
 end
 
-local PVP_ATTR_NAMES = {
-    "PvP","pvp","PVP","InPvP","InPvp","PvPEnabled","pvpEnabled","Pvp",
-    "PVPEnabled","PvpEnabled","PVP_ON","pvp_on","PvPMode","pvpMode",
-    "pvp_status","PvPStatus","CombatPvP","combatPvp"
-}
+-- 🔥 QUÉT PVP TOÀN DIỆN
+local function parsePvPValue(v)
+    if type(v) == "boolean" then return v end
+    if type(v) == "number" then return v > 0 end
+    if type(v) == "string" then
+        local s = v:lower()
+        if s == "true" or s == "on" or s == "bật" or s == "enabled" or s == "1" or s == "pvp" then return true end
+        if s == "false" or s == "off" or s == "tắt" or s == "disabled" or s == "0" or s == "nopvp" then return false end
+    end
+    return nil
+end
 
-local function scanPvPValues(root)
+local function isPvPKey(name)
+    local n = tostring(name):lower()
+    return n:find("pvp") or n:find("combat") or n:find("insafe") or n:find("safezone")
+end
+
+local function scanPvPIn(root)
     if not root then return nil end
     local ok, result = pcall(function()
+        -- Attributes
+        local okA, attrs = pcall(function() return root:GetAttributes() end)
+        if okA and attrs then
+            for k, v in pairs(attrs) do
+                if isPvPKey(k) then
+                    local r = parsePvPValue(v)
+                    if r ~= nil then return r end
+                end
+            end
+        end
+
+        -- ValueBase
         for _, d in ipairs(root:GetDescendants()) do
             if d:IsA("ValueBase") then
-                local n = tostring(d.Name):lower()
-                if n:find("pvp") then
-                    if d:IsA("BoolValue") then return d.Value
-                    elseif d:IsA("StringValue") then
-                        local s = tostring(d.Value):lower()
-                        if s == "true" or s == "on" or s == "bật" or s == "enabled" or s == "1" then return true end
-                        if s == "false" or s == "off" or s == "tắt" or s == "disabled" or s == "0" then return false end
-                    elseif d:IsA("NumberValue") or d:IsA("IntValue") then
-                        return d.Value > 0
-                    end
+                if isPvPKey(d.Name) then
+                    local r = parsePvPValue(d.Value)
+                    if r ~= nil then return r end
                 end
             elseif d:IsA("TextLabel") then
                 local txt = tostring(d.Text):lower()
-                if txt:find("pvp") then
-                    if txt:find("on") or txt:find("bật") or txt:find("true") then return true end
-                    if txt:find("off") or txt:find("tắt") or txt:find("false") then return false end
-                end
-            elseif d:IsA("StringValue") then
-                local n = tostring(d.Name):lower()
-                if n == "combat" or n:find("combat") then
-                    local s = tostring(d.Value):lower()
-                    if s == "true" or s == "on" then return true end
+                if txt:find("pvp") or txt:find("safe zone") or txt:find("combat") then
+                    if txt:find("no") or txt:find("safe") or txt:find("tắt") or txt:find("off") then return false end
+                    if txt:find("pvp") or txt:find("bật") or txt:find("on") then return true end
                 end
             end
         end
@@ -391,31 +416,28 @@ local function scanPvPValues(root)
     return nil
 end
 
-local function detectPvPDetailed(player)
+local function detectPvP(player)
     if not player then return false end
-    for _, attr in ipairs(PVP_ATTR_NAMES) do
-        local v = player:GetAttribute(attr)
-        if type(v) == "boolean" then return v end
-    end
+    -- Player attributes
+    local v = scanPvPIn(player)
+    if v ~= nil then return v end
+    -- Character
     local char = player.Character
     if char then
-        for _, attr in ipairs(PVP_ATTR_NAMES) do
-            local v = char:GetAttribute(attr)
-            if type(v) == "boolean" then return v end
-        end
-    end
-    local v = scanPvPValues(player)
-    if v ~= nil then return v end
-    if char then
-        v = scanPvPValues(char)
+        v = scanPvPIn(char)
         if v ~= nil then return v end
     end
-    if player == LocalPlayer then
-        local pg = player:FindFirstChildOfClass("PlayerGui")
-        if pg then
-            v = scanPvPValues(pg)
-            if v ~= nil then return v end
-        end
+    -- Backpack
+    local bp = player:FindFirstChild("Backpack")
+    if bp then
+        v = scanPvPIn(bp)
+        if v ~= nil then return v end
+    end
+    -- PlayerGui (nếu replicate được)
+    local pg = player:FindFirstChildOfClass("PlayerGui")
+    if pg then
+        v = scanPvPIn(pg)
+        if v ~= nil then return v end
     end
     return false
 end
@@ -425,8 +447,8 @@ local function isPlayerInPvP(player)
     if not player then return false end
     local now = os.clock()
     local c = pvpCache[player]
-    if c and (now - c.time) < 0.4 then return c.value end
-    local value = detectPvPDetailed(player)
+    if c and (now - c.time) < 0.2 then return c.value end
+    local value = detectPvP(player)
     pvpCache[player] = { value = value, time = now }
     return value
 end
@@ -492,7 +514,7 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 -- ========================================================
--- ESP BOX KHỚP SKELETON (CFrame CHUẨN)
+-- ESP BOX KHỚP SKELETON
 -- ========================================================
 local BODY_PART_NAMES = {
     "Head", "Torso", "UpperTorso", "LowerTorso",
@@ -547,7 +569,6 @@ local function getBodyCorners(char)
         end
         return nil
     end
-
     local out = {}
     for _, p in ipairs(parts) do
         if p.Parent then
@@ -590,7 +611,6 @@ local function projectBodyBox(char)
 
     local cx = (minX + maxX) / 2
     local cy = (minY + maxY) / 2
-
     local newW = rawW * Config.ESP_BoxScale
     local newH = rawH * Config.ESP_BoxScale
     minX = cx - newW / 2
@@ -598,7 +618,6 @@ local function projectBodyBox(char)
     minY = cy - newH / 2
     maxY = cy + newH / 2
 
-    -- Không lift để khớp xương
     if Config.ESP_LiftScale ~= 0 then
         local lift = rawH * Config.ESP_LiftScale
         minY = minY - lift
@@ -819,11 +838,14 @@ RunService.RenderStepped:Connect(function()
         end
 
         local minX, minY, maxX, maxY = projectBodyBox(char)
-        if minX then
+        -- Chỉ vẽ nếu box giao với màn hình
+        local onScreen = minX and (maxX > 0 and minX < vp.X and maxY > 0 and minY < vp.Y)
+
+        if onScreen then
             espBoxCache[player] = { minX = minX, minY = minY, maxX = maxX, maxY = maxY, time = os.clock() }
         end
 
-        if minX and Config.BoxEnabled then
+        if onScreen and Config.BoxEnabled then
             local w, h = maxX - minX, maxY - minY
             obj.box.Visible = true
             obj.box.Position = UDim2.fromOffset(minX, minY)
@@ -858,12 +880,12 @@ RunService.RenderStepped:Connect(function()
             obj.box.Visible = false
         end
 
-        -- Skeleton & Snapline cùng tầm xa với Box
+        -- Skeleton & Snapline cùng phạm vi với Box (chỉ khi onScreen)
         if frameCount % 2 == 0 then
             for _, c in ipairs(obj.skeleton:GetChildren()) do
                 if c:IsA("Frame") then c:Destroy() end
             end
-            if Config.SkeletonEnabled and minX then
+            if Config.SkeletonEnabled and onScreen then
                 obj.skeleton.Visible = true
                 for _, pair in ipairs(getSkeletonPairs(char)) do
                     local p1, on1 = Camera:WorldToViewportPoint(pair[1].Position)
@@ -879,11 +901,10 @@ RunService.RenderStepped:Connect(function()
             for _, c in ipairs(obj.lineC:GetChildren()) do
                 if c:IsA("Frame") then c:Destroy() end
             end
-            if Config.LineEnabled and minX then
+            if Config.LineEnabled and onScreen then
                 local head = char:FindFirstChild("Head") or getRoot(player)
                 if head then
                     local sp = Camera:WorldToViewportPoint(head.Position)
-                    -- Chỉ vẽ snapline khi đầu ở trong màn hình (tránh vệt vàng tràn trái)
                     if sp.Z > 0 and sp.X >= 0 and sp.X <= vp.X and sp.Y >= 0 and sp.Y <= vp.Y then
                         drawLine(obj.lineC, Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y), Config.ColorLine, 1.2)
                     end
@@ -910,18 +931,13 @@ local function getCandidateScore(player, aimPt)
     local screenDist = math.sqrt((sp.X - vp.X / 2) ^ 2 + (sp.Y - vp.Y / 2) ^ 2)
     local myRoot = getRoot(LocalPlayer)
     local worldDist = myRoot and (aimPt - myRoot.Position).Magnitude or 0
-    if Config.AimbotPriority == "distance" then
-        return worldDist
-    end
+    if Config.AimbotPriority == "distance" then return worldDist end
     return screenDist
 end
 
-local function findNearestPlayer(useFOV)
+local function findNearestPlayer(useFOV, ignorePvP)
     if not Camera then return nil end
     local best, bestScore = nil, math.huge
-    local myRoot = getRoot(LocalPlayer)
-    local camPos = Camera.CFrame.Position
-
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local hum = p.Character:FindFirstChildOfClass("Humanoid")
@@ -932,7 +948,7 @@ local function findNearestPlayer(useFOV)
                 if Config.LevelFilter and lvl > 0 then
                     passFilter = (lvl >= Config.MinLevel and lvl <= Config.MaxLevel)
                 end
-                if passFilter and Config.RequirePvP then
+                if passFilter and Config.RequirePvP and not ignorePvP then
                     passFilter = isPlayerInPvP(p)
                 end
                 if passFilter then
@@ -965,7 +981,6 @@ local function snapAimToEntity(target, lock)
     return aimPt
 end
 
--- Không còn click chuột khi dùng chiêu
 local function silentAimFire()
     if not Config.SilentAimEnabled then return end
     local target = findNearestPlayer(true)
@@ -977,20 +992,19 @@ local function silentAimFire()
     end
 end
 
--- 🔥 TEST: Khi dùng chiêu -> Camera lock người gần nhất 0.03s rồi trả lại bình thường
+-- 🔥 Chỉ lưu target + thời gian, KHÔNG set Camera ngay trong hook
 local function triggerSkillCam()
     if not Config.SkillCamTest then return end
-    local target = findNearestPlayer(false) or findNearestPlayer(true)
+    -- Ưu tiên player PvP gần, nếu không có thì player gần nhất
+    local target = findNearestPlayer(false) or findNearestPlayer(true, true)
     if not target then return end
     skillCamTarget = target
     skillCamUntil  = os.clock() + Config.SkillCamDuration
 end
 
+-- Gọi khi thực sự dùng chiêu (KeyCode / Tool / Remote)
 local function onSkillUsed()
-    if Config.SilentAimEnabled then
-        silentAimFire()
-    end
-    triggerSkillCam()
+    pcall(triggerSkillCam)
 end
 
 RunService.Heartbeat:Connect(function()
@@ -1005,11 +1019,10 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Render camera: ưu tiên SkillCam 0.03s, sau đó CameraLock nếu bật
 RunService.RenderStepped:Connect(function(dt)
     if not Camera then return end
-
     local now = os.clock()
+
     if now < skillCamUntil and skillCamTarget then
         local char = skillCamTarget.Character
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1035,27 +1048,41 @@ RunService.RenderStepped:Connect(function(dt)
     end
 end)
 
--- Hook __namecall khi dùng chiêu
+-- ========================================================
+-- HOOK REMOTE AN TOÀN (KHÔNG CHẶN SKILL)
+-- ========================================================
 pcall(function()
     if not hookmetamethod then return end
     local oldNamecall
     oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
         local method = getnamecallmethod()
-        if method == "FireServer" or method == "InvokeServer" or method == "Activate" then
+        -- Gọi remote gốc trước để không bao giờ chặn skill
+        local result = oldNamecall(self, ...)
+        -- Sau đó mới kích hoạt camera lock async
+        if Config.SkillCamTest and method then
             local ok, name = pcall(function() return self.Name end)
             if ok and name then
                 local lower = tostring(name):lower()
-                if method == "Activate" or lower == "comme_" or lower == "commf_"
-                or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit") then
-                    onSkillUsed()
+                local isSkill = false
+                if method == "Activate" then
+                    isSkill = true
+                elseif method == "FireServer" or method == "InvokeServer" then
+                    if lower == "comme_" or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit") then
+                        isSkill = true
+                    end
+                end
+                if isSkill then
+                    task.spawn(function()
+                        pcall(triggerSkillCam)
+                    end)
                 end
             end
         end
-        return oldNamecall(self, ...)
+        return result
     end)
 end)
 
--- Input + Tool hooks
+-- Input: chỉ bắt phím chiêu, KHÔNG bắt click/touch màn hình
 local MenuGui
 local function isPointInOurGui(x, y)
     if not MenuGui then return false end
@@ -1068,30 +1095,27 @@ local function isPointInOurGui(x, y)
 end
 
 UserInputService.InputBegan:Connect(function(input, gp)
-    local isClick = (input.UserInputType == Enum.UserInputType.Touch
-        or input.UserInputType == Enum.UserInputType.MouseButton1)
-    if isClick then
-        local pos = input.Position
-        if not isPointInOurGui(pos.X, pos.Y) then
-            if Config.SilentAimEnabled then
-                local target = findNearestPlayer(true)
-                if target then snapAimToEntity(target, true) end
-            end
-        end
-    end
+    if gp then return end
     if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Z
     or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.C
     or input.KeyCode == Enum.KeyCode.V or input.KeyCode == Enum.KeyCode.F then
-        onSkillUsed()
+        -- Không chặn phím, chỉ trigger thêm
+        task.spawn(function()
+            pcall(silentAimFire)
+            pcall(triggerSkillCam)
+        end)
     end
 end)
 
-local function hookToolAim(tool)
+local function hookTool(tool)
     if not tool:IsA("Tool") then return end
-    if not tool:GetAttribute("NGPHU_AimTool") then
-        tool:SetAttribute("NGPHU_AimTool", true)
+    if not tool:GetAttribute("NGPHU_Hook") then
+        tool:SetAttribute("NGPHU_Hook", true)
         tool.Activated:Connect(function()
-            onSkillUsed()
+            task.spawn(function()
+                pcall(silentAimFire)
+                pcall(triggerSkillCam)
+            end)
         end)
     end
 end
@@ -1099,116 +1123,21 @@ end
 LocalPlayer.CharacterAdded:Connect(function(char)
     task.wait(0.5)
     for _, c in ipairs(char:GetChildren()) do
-        if c:IsA("Tool") then hookToolAim(c) end
+        if c:IsA("Tool") then hookTool(c) end
     end
     char.ChildAdded:Connect(function(c)
-        if c:IsA("Tool") then hookToolAim(c) end
+        if c:IsA("Tool") then hookTool(c) end
     end)
 end)
 
 if LocalPlayer.Character then
     for _, c in ipairs(LocalPlayer.Character:GetChildren()) do
-        if c:IsA("Tool") then hookToolAim(c) end
+        if c:IsA("Tool") then hookTool(c) end
     end
     LocalPlayer.Character.ChildAdded:Connect(function(c)
-        if c:IsA("Tool") then hookToolAim(c) end
+        if c:IsA("Tool") then hookTool(c) end
     end)
 end
-
-local function hookOne(d)
-    if d:IsA("GuiButton") and not d:GetAttribute("NGPHU_AimHook") then
-        if MenuGui and d:IsDescendantOf(MenuGui) then return end
-        d:SetAttribute("NGPHU_AimHook", true)
-        d.MouseButton1Down:Connect(function()
-            onSkillUsed()
-        end)
-        d.Activated:Connect(function()
-            onSkillUsed()
-        end)
-    end
-end
-
-local function hookGuiButtons()
-    local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if pg then
-        for _, d in ipairs(pg:GetDescendants()) do hookOne(d) end
-        pg.DescendantAdded:Connect(hookOne)
-    end
-end
-
--- ========================================================
--- NO COOLDOWN
--- ========================================================
-local noCooldownConns = {}
-local function clearNoCooldown()
-    for _, conn in ipairs(noCooldownConns) do pcall(function() conn:Disconnect() end) end
-    noCooldownConns = {}
-end
-
-local function applyNoCooldownToTool(tool)
-    if not tool:IsA("Tool") then return end
-    pcall(function()
-        local cd = tool:FindFirstChild("Cooldown")
-        if cd and cd:IsA("NumberValue") then cd.Value = 0 end
-    end)
-    if not tool:GetAttribute("NGPHU_NoCD") then
-        tool:SetAttribute("NGPHU_NoCD", true)
-        local conn = tool.Activated:Connect(function()
-            if not Config.NoCooldownEnabled then return end
-            local char = LocalPlayer.Character
-            if not char then return end
-            for _, d in ipairs(char:GetDescendants()) do
-                if d:IsA("ValueBase") and (d.Name:lower():find("cooldown") or d.Name:lower():find("cd")) then
-                    pcall(function() d.Value = 0 end)
-                end
-            end
-            local cd = tool:FindFirstChild("Cooldown")
-            if cd and cd:IsA("NumberValue") then pcall(function() cd.Value = 0 end) end
-        end)
-        table.insert(noCooldownConns, conn)
-    end
-end
-
-local function hookAllTools()
-    local char = LocalPlayer.Character
-    if char then
-        for _, tool in ipairs(char:GetChildren()) do
-            applyNoCooldownToTool(tool)
-            hookToolAim(tool)
-        end
-        local conn = char.ChildAdded:Connect(function(child)
-            if child:IsA("Tool") then
-                applyNoCooldownToTool(child)
-                hookToolAim(child)
-            end
-        end)
-        table.insert(noCooldownConns, conn)
-    end
-end
-
-task.spawn(function()
-    while true do
-        task.wait(1)
-        if Config.NoCooldownEnabled then
-            local char = LocalPlayer.Character
-            if char then
-                for _, tool in ipairs(char:GetChildren()) do
-                    if tool:IsA("Tool") then
-                        local cd = tool:FindFirstChild("Cooldown")
-                        if cd and cd:IsA("NumberValue") then pcall(function() cd.Value = 0 end) end
-                    end
-                end
-                for _, d in ipairs(char:GetDescendants()) do
-                    if d:IsA("ValueBase") and (d.Name:lower():find("cooldown") or d.Name:lower():find("cd")) then
-                        pcall(function() d.Value = 0 end)
-                    end
-                end
-            end
-        end
-    end
-end)
-
-hookAllTools()
 
 -- ========================================================
 -- TELEPORT
@@ -1245,9 +1174,9 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- UI: MENU + TASKBAR + TELEPORT
+-- UI REDZ STYLE
 -- ========================================================
-local PCWindow, TPMenu, Taskbar, MiniBtn, buildTPList, refreshTaskbar, FOVSlider
+local MainPanel, TPMenu, buildTPList, refreshMenu
 
 local function makeDrag(handle, target)
     local dragging, startPos, startTarget = false, nil, nil
@@ -1273,7 +1202,7 @@ local function makeDrag(handle, target)
     end)
 end
 
-local function buildFullUI()
+local function buildUI()
     MenuGui = Instance.new("ScreenGui")
     MenuGui.Name = "NGPHU_HUB_" .. VERSION
     MenuGui.ResetOnSpawn = false
@@ -1282,147 +1211,146 @@ local function buildFullUI()
     MenuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     MenuGui.Parent = PlayerGui
 
-    -- ===== CỬA SỔ MENU =====
-    PCWindow = Instance.new("Frame")
-    PCWindow.Name = "PCWindow"
-    PCWindow.Size = UDim2.new(0, 600, 0, 360)
-    PCWindow.Position = UDim2.new(0.5, -300, 0.5, -180)
-    PCWindow.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-    PCWindow.BorderSizePixel = 0
-    PCWindow.Visible = false
-    PCWindow.Active = true
-    PCWindow.Parent = MenuGui
-    Instance.new("UICorner", PCWindow).CornerRadius = UDim.new(0, 10)
-    local pcStroke = Instance.new("UIStroke", PCWindow)
-    pcStroke.Color = Color3.fromRGB(0, 140, 255)
-    pcStroke.Thickness = 1.5
+    -- Nút nổi N
+    local NBtn = Instance.new("TextButton")
+    NBtn.Name = "NBtn"
+    NBtn.Size = UDim2.new(0, 46, 0, 46)
+    NBtn.Position = UDim2.new(0, 16, 0, 120)
+    NBtn.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
+    NBtn.Text = "N"
+    NBtn.TextColor3 = Color3.fromRGB(255, 55, 55)
+    NBtn.TextSize = 24
+    NBtn.Font = Enum.Font.GothamBlack
+    NBtn.AutoButtonColor = false
+    NBtn.Active = true
+    NBtn.Parent = MenuGui
+    Instance.new("UICorner", NBtn).CornerRadius = UDim.new(1, 0)
+    local nStroke = Instance.new("UIStroke", NBtn)
+    nStroke.Color = Color3.fromRGB(255, 45, 45)
+    nStroke.Thickness = 2
 
-    local PCHeader = Instance.new("Frame")
-    PCHeader.Size = UDim2.new(1, 0, 0, 36)
-    PCHeader.BackgroundColor3 = Color3.fromRGB(24, 24, 32)
-    PCHeader.BorderSizePixel = 0
-    PCHeader.Active = true
-    PCHeader.Parent = PCWindow
-    Instance.new("UICorner", PCHeader).CornerRadius = UDim.new(0, 10)
+    -- Panel chính
+    MainPanel = Instance.new("Frame")
+    MainPanel.Name = "MainPanel"
+    MainPanel.Size = UDim2.new(0, 280, 0, 420)
+    MainPanel.Position = UDim2.new(0.5, -140, 0.5, -210)
+    MainPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
+    MainPanel.BorderSizePixel = 0
+    MainPanel.Visible = false
+    MainPanel.Active = true
+    MainPanel.Parent = MenuGui
+    Instance.new("UICorner", MainPanel).CornerRadius = UDim.new(0, 10)
+    local mStroke = Instance.new("UIStroke", MainPanel)
+    mStroke.Color = Color3.fromRGB(200, 35, 35)
+    mStroke.Thickness = 1.5
+    mStroke.Transparency = 0.2
 
-    local PCTitle = Instance.new("TextLabel")
-    PCTitle.Size = UDim2.new(1, -80, 1, 0)
-    PCTitle.Position = UDim2.new(0, 12, 0, 0)
-    PCTitle.BackgroundTransparency = 1
-    PCTitle.Text = "NGPHU HUB " .. VERSION
-    PCTitle.TextColor3 = Color3.fromRGB(0, 170, 255)
-    PCTitle.TextSize = 14
-    PCTitle.Font = Enum.Font.GothamBold
-    PCTitle.TextXAlignment = Enum.TextXAlignment.Left
-    PCTitle.Parent = PCHeader
+    local Header = Instance.new("Frame")
+    Header.Size = UDim2.new(1, 0, 0, 38)
+    Header.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+    Header.BorderSizePixel = 0
+    Header.Active = true
+    Header.Parent = MainPanel
+    Instance.new("UICorner", Header).CornerRadius = UDim.new(0, 10)
 
-    local PCMin = Instance.new("TextButton")
-    PCMin.Size = UDim2.new(0, 28, 0, 28)
-    PCMin.Position = UDim2.new(1, -68, 0, 4)
-    PCMin.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
-    PCMin.Text = "—"
-    PCMin.TextColor3 = Color3.fromRGB(255, 255, 255)
-    PCMin.TextSize = 18
-    PCMin.Font = Enum.Font.GothamBold
-    PCMin.AutoButtonColor = false
-    PCMin.Parent = PCHeader
-    Instance.new("UICorner", PCMin).CornerRadius = UDim.new(0, 6)
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(1, -76, 1, 0)
+    Title.Position = UDim2.new(0, 14, 0, 0)
+    Title.BackgroundTransparency = 1
+    Title.Text = "NGPHU HUB " .. VERSION
+    Title.TextColor3 = Color3.fromRGB(255, 70, 70)
+    Title.TextSize = 14
+    Title.Font = Enum.Font.GothamBold
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.Parent = Header
 
-    local PCClose = Instance.new("TextButton")
-    PCClose.Size = UDim2.new(0, 28, 0, 28)
-    PCClose.Position = UDim2.new(1, -34, 0, 4)
-    PCClose.BackgroundColor3 = Color3.fromRGB(190, 50, 50)
-    PCClose.Text = "×"
-    PCClose.TextColor3 = Color3.fromRGB(255, 255, 255)
-    PCClose.TextSize = 18
-    PCClose.Font = Enum.Font.GothamBold
-    PCClose.AutoButtonColor = false
-    PCClose.Parent = PCHeader
-    Instance.new("UICorner", PCClose).CornerRadius = UDim.new(0, 6)
+    local MinBtn = Instance.new("TextButton")
+    MinBtn.Size = UDim2.new(0, 28, 0, 28)
+    MinBtn.Position = UDim2.new(1, -66, 0, 5)
+    MinBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+    MinBtn.Text = "—"
+    MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    MinBtn.TextSize = 16
+    MinBtn.Font = Enum.Font.GothamBold
+    MinBtn.AutoButtonColor = false
+    MinBtn.Parent = Header
+    Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
 
-    PCMin.MouseButton1Click:Connect(function()
-        PCWindow.Visible = false
-        if refreshTaskbar then refreshTaskbar() end
-    end)
-    PCClose.MouseButton1Click:Connect(function()
-        PCWindow.Visible = false
-        if refreshTaskbar then refreshTaskbar() end
-    end)
+    local CloseBtn = Instance.new("TextButton")
+    CloseBtn.Size = UDim2.new(0, 28, 0, 28)
+    CloseBtn.Position = UDim2.new(1, -34, 0, 5)
+    CloseBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+    CloseBtn.Text = "×"
+    CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CloseBtn.TextSize = 18
+    CloseBtn.Font = Enum.Font.GothamBold
+    CloseBtn.AutoButtonColor = false
+    CloseBtn.Parent = Header
+    Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
 
-    local LeftCol = Instance.new("ScrollingFrame")
-    LeftCol.Size = UDim2.new(0.5, -8, 1, -44)
-    LeftCol.Position = UDim2.new(0, 6, 0, 40)
-    LeftCol.BackgroundTransparency = 1
-    LeftCol.BorderSizePixel = 0
-    LeftCol.ScrollBarThickness = 4
-    LeftCol.ScrollBarImageColor3 = Color3.fromRGB(0, 170, 255)
-    LeftCol.CanvasSize = UDim2.new(0, 0, 0, 0)
-    LeftCol.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    LeftCol.Parent = PCWindow
+    MinBtn.MouseButton1Click:Connect(function() MainPanel.Visible = false end)
+    CloseBtn.MouseButton1Click:Connect(function() MainPanel.Visible = false end)
 
-    local L1 = Instance.new("UIListLayout")
-    L1.Padding = UDim.new(0, 5)
-    L1.SortOrder = Enum.SortOrder.LayoutOrder
-    L1.Parent = LeftCol
+    local Scroll = Instance.new("ScrollingFrame")
+    Scroll.Size = UDim2.new(1, -8, 1, -46)
+    Scroll.Position = UDim2.new(0, 4, 0, 42)
+    Scroll.BackgroundTransparency = 1
+    Scroll.BorderSizePixel = 0
+    Scroll.ScrollBarThickness = 4
+    Scroll.ScrollBarImageColor3 = Color3.fromRGB(255, 70, 70)
+    Scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    Scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    Scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+    Scroll.Parent = MainPanel
 
-    local RightCol = Instance.new("ScrollingFrame")
-    RightCol.Size = UDim2.new(0.5, -8, 1, -44)
-    RightCol.Position = UDim2.new(0.5, 2, 0, 40)
-    RightCol.BackgroundTransparency = 1
-    RightCol.BorderSizePixel = 0
-    RightCol.ScrollBarThickness = 4
-    RightCol.ScrollBarImageColor3 = Color3.fromRGB(0, 170, 255)
-    RightCol.CanvasSize = UDim2.new(0, 0, 0, 0)
-    RightCol.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    RightCol.Parent = PCWindow
+    local Layout = Instance.new("UIListLayout")
+    Layout.Padding = UDim.new(0, 5)
+    Layout.SortOrder = Enum.SortOrder.LayoutOrder
+    Layout.Parent = Scroll
 
-    local L2 = Instance.new("UIListLayout")
-    L2.Padding = UDim.new(0, 5)
-    L2.SortOrder = Enum.SortOrder.LayoutOrder
-    L2.Parent = RightCol
-
-    local function addToggle(parent, label, state, cb)
+    local function addToggle(label, state, cb)
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, -6, 0, 32)
-        b.BackgroundColor3 = state and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(50, 50, 65)
-        b.Text = label .. (state and " : BẬT" or " : TẮT")
+        b.Size = UDim2.new(1, -8, 0, 34)
+        b.BackgroundColor3 = state and Color3.fromRGB(180, 35, 35) or Color3.fromRGB(40, 40, 50)
+        b.Text = label .. (state and "  [BẬT]" or "  [TẮT]")
         b.TextColor3 = Color3.fromRGB(255, 255, 255)
         b.TextSize = 12
         b.Font = Enum.Font.GothamBold
         b.AutoButtonColor = false
-        b.Parent = parent
+        b.Parent = Scroll
         Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
         local s = state
         b.MouseButton1Click:Connect(function()
             s = not s
-            b.Text = label .. (s and " : BẬT" or " : TẮT")
-            b.BackgroundColor3 = s and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(50, 50, 65)
+            b.Text = label .. (s and "  [BẬT]" or "  [TẮT]")
+            b.BackgroundColor3 = s and Color3.fromRGB(180, 35, 35) or Color3.fromRGB(40, 40, 50)
             if cb then cb(s) end
             saveConfig()
-            if refreshTaskbar then refreshTaskbar() end
         end)
+        return b
     end
 
-    local function addButton(parent, label, color, cb)
+    local function addButton(label, color, cb)
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, -6, 0, 32)
+        b.Size = UDim2.new(1, -8, 0, 34)
         b.BackgroundColor3 = color
         b.Text = label
         b.TextColor3 = Color3.fromRGB(255, 255, 255)
         b.TextSize = 12
         b.Font = Enum.Font.GothamBold
         b.AutoButtonColor = false
-        b.Parent = parent
+        b.Parent = Scroll
         Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
         b.MouseButton1Click:Connect(cb)
+        return b
     end
 
-    local function addSlider(parent, label, minV, maxV, defV, cb)
+    local function addSlider(label, minV, maxV, defV, cb)
         local row = Instance.new("Frame")
-        row.Size = UDim2.new(1, -6, 0, 44)
-        row.BackgroundColor3 = Color3.fromRGB(24, 24, 34)
+        row.Size = UDim2.new(1, -8, 0, 44)
+        row.BackgroundColor3 = Color3.fromRGB(26, 26, 34)
         row.BorderSizePixel = 0
-        row.Parent = parent
+        row.Parent = Scroll
         Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
 
         local lbl = Instance.new("TextLabel")
@@ -1430,7 +1358,7 @@ local function buildFullUI()
         lbl.Position = UDim2.new(0, 6, 0, 2)
         lbl.BackgroundTransparency = 1
         lbl.Text = label .. ": " .. tostring(defV)
-        lbl.TextColor3 = Color3.fromRGB(255, 220, 120)
+        lbl.TextColor3 = Color3.fromRGB(255, 210, 100)
         lbl.TextSize = 11
         lbl.Font = Enum.Font.GothamBold
         lbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -1439,13 +1367,13 @@ local function buildFullUI()
         local bar = Instance.new("Frame")
         bar.Size = UDim2.new(1, -12, 0, 10)
         bar.Position = UDim2.new(0, 6, 0, 26)
-        bar.BackgroundColor3 = Color3.fromRGB(55, 55, 80)
+        bar.BackgroundColor3 = Color3.fromRGB(55, 55, 70)
         bar.BorderSizePixel = 0
         bar.Parent = row
         Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 
         local fill = Instance.new("Frame")
-        fill.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+        fill.BackgroundColor3 = Color3.fromRGB(220, 45, 45)
         fill.BorderSizePixel = 0
         fill.Parent = bar
         Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
@@ -1491,7 +1419,6 @@ local function buildFullUI()
         end)
 
         return {
-            row = row,
             setValue = function(v)
                 v = math.clamp(math.floor(v), minV, maxV)
                 val = v
@@ -1501,105 +1428,102 @@ local function buildFullUI()
         }
     end
 
-    -- Cột trái
-    addToggle(LeftCol, "📦 ESP Full Map", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
-    addToggle(LeftCol, "🧊 Box ESP (Khớp xương)", Config.BoxEnabled, function(v) Config.BoxEnabled = v end)
-    addToggle(LeftCol, "🦴 Skeleton", Config.SkeletonEnabled, function(v) Config.SkeletonEnabled = v end)
-    addToggle(LeftCol, "📏 Snapline", Config.LineEnabled, function(v) Config.LineEnabled = v end)
-    addToggle(LeftCol, "👁️ ESP chỉ trong FOV", Config.ESPOnlyInFOV, function(v) Config.ESPOnlyInFOV = v end)
-    addToggle(LeftCol, "⭕ FOV Circle", Config.ShowFOVCircle, function(v)
+    addToggle("ESP", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
+    addToggle("Box ESP", Config.BoxEnabled, function(v) Config.BoxEnabled = v end)
+    addToggle("Skeleton", Config.SkeletonEnabled, function(v) Config.SkeletonEnabled = v end)
+    addToggle("Snapline", Config.LineEnabled, function(v) Config.LineEnabled = v end)
+    addToggle("Level + Đảo", Config.ShowLevel, function(v) Config.ShowLevel = v end)
+    addToggle("Yêu cầu PvP", Config.RequirePvP, function(v) Config.RequirePvP = v end)
+    addToggle("FOV Circle", Config.ShowFOVCircle, function(v)
         Config.ShowFOVCircle = v
         updateFOVCircle()
     end)
-    addToggle(LeftCol, "🎯 Silent Aim", Config.SilentAimEnabled, function(v) Config.SilentAimEnabled = v end)
-    addToggle(LeftCol, "🛡️ Yêu cầu PvP", Config.RequirePvP, function(v) Config.RequirePvP = v end)
-    addToggle(LeftCol, "🎥 TEST Skill Cam 0.03s", Config.SkillCamTest, function(v) Config.SkillCamTest = v end)
-    addToggle(LeftCol, "📷 Camera Lock liên tục", Config.CameraLockEnabled, function(v) Config.CameraLockEnabled = v end)
+    addToggle("Silent Aim", Config.SilentAimEnabled, function(v) Config.SilentAimEnabled = v end)
+    addToggle("Skill Cam 0.03s", Config.SkillCamTest, function(v) Config.SkillCamTest = v end)
+    addToggle("Camera Lock liên tục", Config.CameraLockEnabled, function(v) Config.CameraLockEnabled = v end)
 
-    FOVSlider = addSlider(LeftCol, "🎯 Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
+    local fovSlider = addSlider("Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
         Config.AimbotFOV = v
         updateFOVCircle()
     end)
 
-    local fovBtns = Instance.new("Frame")
-    fovBtns.Size = UDim2.new(1, -6, 0, 30)
-    fovBtns.BackgroundTransparency = 1
-    fovBtns.Parent = LeftCol
-
-    local btnMinus = Instance.new("TextButton")
-    btnMinus.Size = UDim2.new(0.5, -3, 1, 0)
-    btnMinus.BackgroundColor3 = Color3.fromRGB(180, 60, 60)
-    btnMinus.Text = "-10°"
-    btnMinus.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btnMinus.TextSize = 12
-    btnMinus.Font = Enum.Font.GothamBold
-    btnMinus.AutoButtonColor = false
-    btnMinus.Parent = fovBtns
-    Instance.new("UICorner", btnMinus).CornerRadius = UDim.new(0, 6)
-
-    local btnPlus = Instance.new("TextButton")
-    btnPlus.Size = UDim2.new(0.5, -3, 1, 0)
-    btnPlus.Position = UDim2.new(0.5, 3, 0, 0)
-    btnPlus.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
-    btnPlus.Text = "+10°"
-    btnPlus.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btnPlus.TextSize = 12
-    btnPlus.Font = Enum.Font.GothamBold
-    btnPlus.AutoButtonColor = false
-    btnPlus.Parent = fovBtns
-    Instance.new("UICorner", btnPlus).CornerRadius = UDim.new(0, 6)
-
-    btnMinus.MouseButton1Click:Connect(function()
-        if FOVSlider then FOVSlider.setValue(Config.AimbotFOV - 10) end
+    addButton("Test Skill Cam 0.03s", Color3.fromRGB(220, 90, 20), function()
+        pcall(triggerSkillCam)
     end)
-    btnPlus.MouseButton1Click:Connect(function()
-        if FOVSlider then FOVSlider.setValue(Config.AimbotFOV + 10) end
-    end)
-
-    -- Cột phải
-    addToggle(RightCol, "⚡ No Cooldown", Config.NoCooldownEnabled, function(v)
-        Config.NoCooldownEnabled = v
-        if v then hookAllTools() else clearNoCooldown() end
-    end)
-    addButton(RightCol, "⚡ TEST SKILL CAM 0.03s", Color3.fromRGB(255, 140, 0), function()
-        triggerSkillCam()
-    end)
-    addButton(RightCol, "🏝️ TELEPORT ALL ĐẢO", Color3.fromRGB(70, 120, 200), function()
+    addButton("Teleport All Đảo", Color3.fromRGB(50, 100, 180), function()
         if TPMenu then
             TPMenu.Visible = not TPMenu.Visible
             if TPMenu.Visible and buildTPList then buildTPList() end
-            if refreshTaskbar then refreshTaskbar() end
         end
     end)
-    addButton(RightCol, "💾 LƯU CONFIG", Color3.fromRGB(0, 130, 170), function()
+    addButton("Lưu Config", Color3.fromRGB(40, 120, 90), function()
         saveConfig()
         print("[NGPHU HUB] Đã lưu config")
     end)
-    addButton(RightCol, "❌ ĐÓNG MENU", Color3.fromRGB(180, 50, 50), function()
-        PCWindow.Visible = false
-        if refreshTaskbar then refreshTaskbar() end
+    addButton("Đóng Menu", Color3.fromRGB(160, 45, 45), function()
+        MainPanel.Visible = false
     end)
 
-    makeDrag(PCHeader, PCWindow)
+    makeDrag(Header, MainPanel)
 
-    -- ===== TELEPORT MENU =====
+    -- Nút N kéo + toggle
+    local dragN, startN, targetN = false, nil, nil
+    NBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragN = true; startN = input.Position; targetN = NBtn.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragN and (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - startN
+            if d.Magnitude > 4 then
+                NBtn.Position = UDim2.new(targetN.X.Scale, targetN.X.Offset + d.X,
+                    targetN.Y.Scale, targetN.Y.Offset + d.Y)
+            end
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then dragN = false end
+    end)
+
+    local nStart = nil
+    NBtn.MouseButton1Down:Connect(function() nStart = NBtn.Position end)
+    NBtn.MouseButton1Click:Connect(function()
+        if nStart then
+            local moved = math.abs(NBtn.Position.X.Offset - nStart.X.Offset) > 10
+                or math.abs(NBtn.Position.Y.Offset - nStart.Y.Offset) > 10
+            if not moved then
+                MainPanel.Visible = not MainPanel.Visible
+                if MainPanel.Visible and fovSlider then
+                    fovSlider.setValue(Config.AimbotFOV)
+                end
+            end
+            nStart = nil
+        end
+    end)
+
+    -- ===== TELEPORT SUB-MENU =====
     TPMenu = Instance.new("Frame")
     TPMenu.Name = "TPMenu"
-    TPMenu.Size = UDim2.new(0, 270, 0, 470)
-    TPMenu.Position = UDim2.new(0.5, 310, 0.5, -235)
-    TPMenu.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+    TPMenu.Size = UDim2.new(0, 250, 0, 460)
+    TPMenu.Position = UDim2.new(0.5, 160, 0.5, -230)
+    TPMenu.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
     TPMenu.BorderSizePixel = 0
     TPMenu.Visible = false
     TPMenu.Active = true
     TPMenu.Parent = MenuGui
     Instance.new("UICorner", TPMenu).CornerRadius = UDim.new(0, 10)
     local tpStroke = Instance.new("UIStroke", TPMenu)
-    tpStroke.Color = Color3.fromRGB(70, 120, 200)
+    tpStroke.Color = Color3.fromRGB(200, 35, 35)
     tpStroke.Thickness = 1.5
+    tpStroke.Transparency = 0.2
 
     local TPHeader = Instance.new("Frame")
     TPHeader.Size = UDim2.new(1, 0, 0, 36)
-    TPHeader.BackgroundColor3 = Color3.fromRGB(24, 24, 32)
+    TPHeader.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
     TPHeader.BorderSizePixel = 0
     TPHeader.Active = true
     TPHeader.Parent = TPMenu
@@ -1609,26 +1533,24 @@ local function buildFullUI()
     TPTitle.Size = UDim2.new(1, -44, 1, 0)
     TPTitle.Position = UDim2.new(0, 10, 0, 0)
     TPTitle.BackgroundTransparency = 1
-    TPTitle.Text = "🏝️ TELEPORT ALL ĐẢO"
-    TPTitle.TextColor3 = Color3.fromRGB(70, 160, 255)
-    TPTitle.TextSize = 12
+    TPTitle.Text = "TELEPORT ALL ĐẢO"
+    TPTitle.TextColor3 = Color3.fromRGB(255, 70, 70)
+    TPTitle.TextSize = 13
     TPTitle.Font = Enum.Font.GothamBold
     TPTitle.TextXAlignment = Enum.TextXAlignment.Left
     TPTitle.Parent = TPHeader
 
-    local TPCloseBtn = Instance.new("TextButton")
-    TPCloseBtn.Size = UDim2.new(0, 28, 0, 28)
-    TPCloseBtn.Position = UDim2.new(1, -34, 0, 4)
-    TPCloseBtn.BackgroundColor3 = Color3.fromRGB(190, 50, 50)
-    TPCloseBtn.Text = "×"
-    TPCloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    TPCloseBtn.TextSize = 18
-    TPCloseBtn.Font = Enum.Font.GothamBold
-    TPCloseBtn.AutoButtonColor = false
-    TPCloseBtn.Active = true
-    TPCloseBtn.ZIndex = 20
-    TPCloseBtn.Parent = TPHeader
-    Instance.new("UICorner", TPCloseBtn).CornerRadius = UDim.new(0, 6)
+    local TPClose = Instance.new("TextButton")
+    TPClose.Size = UDim2.new(0, 28, 0, 28)
+    TPClose.Position = UDim2.new(1, -34, 0, 4)
+    TPClose.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+    TPClose.Text = "×"
+    TPClose.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TPClose.TextSize = 18
+    TPClose.Font = Enum.Font.GothamBold
+    TPClose.AutoButtonColor = false
+    TPClose.Parent = TPHeader
+    Instance.new("UICorner", TPClose).CornerRadius = UDim.new(0, 6)
 
     local TPScroll = Instance.new("ScrollingFrame")
     TPScroll.Size = UDim2.new(1, -8, 1, -44)
@@ -1636,7 +1558,7 @@ local function buildFullUI()
     TPScroll.BackgroundTransparency = 1
     TPScroll.BorderSizePixel = 0
     TPScroll.ScrollBarThickness = 4
-    TPScroll.ScrollBarImageColor3 = Color3.fromRGB(70, 160, 255)
+    TPScroll.ScrollBarImageColor3 = Color3.fromRGB(255, 70, 70)
     TPScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
     TPScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     TPScroll.Parent = TPMenu
@@ -1660,12 +1582,12 @@ local function buildFullUI()
         btn.MouseButton1Click:Connect(cb)
     end
 
-    local function addSectionLabel(text, color)
+    local function addLabel(text, color)
         local lbl = Instance.new("TextLabel")
         lbl.Size = UDim2.new(1, -8, 0, 20)
         lbl.BackgroundTransparency = 1
         lbl.Text = text
-        lbl.TextColor3 = color or Color3.fromRGB(255, 200, 80)
+        lbl.TextColor3 = color or Color3.fromRGB(255, 190, 80)
         lbl.TextSize = 10
         lbl.Font = Enum.Font.GothamBold
         lbl.Parent = TPScroll
@@ -1675,284 +1597,51 @@ local function buildFullUI()
         for _, c in ipairs(TPScroll:GetChildren()) do
             if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
         end
-        addSectionLabel("── SEA REMOTES ──", Color3.fromRGB(120, 255, 180))
+        addLabel("── SEA REMOTES ──", Color3.fromRGB(120, 255, 180))
         for label, remote in pairs(SeaRemotes) do
             addTPItem(label, Color3.fromRGB(0, 130, 170), function() invokeSea(remote) end)
         end
-        addSectionLabel("── SEA 1 (14 ĐẢO) ──", Color3.fromRGB(255, 200, 80))
-        local sea1Names = {}
-        for name, _ in pairs(Sea1Islands) do table.insert(sea1Names, name) end
-        table.sort(sea1Names)
-        for _, name in ipairs(sea1Names) do
+        addLabel("── SEA 1 (14 ĐẢO) ──")
+        local sea1 = {}
+        for name, _ in pairs(Sea1Islands) do table.insert(sea1, name) end
+        table.sort(sea1)
+        for _, name in ipairs(sea1) do
             local cf = Sea1Islands[name]
-            addTPItem("🏝️ " .. name, Color3.fromRGB(45, 45, 60), function()
+            addTPItem("🏝️ " .. name, Color3.fromRGB(40, 40, 50), function()
                 teleportCF(cf)
                 print("[NGPHU HUB TP] -> " .. name)
             end)
         end
-        addSectionLabel("── SEA 2 ──", Color3.fromRGB(255, 200, 80))
-        local sea2Names = {}
-        for name, _ in pairs(Sea2Islands) do table.insert(sea2Names, name) end
-        table.sort(sea2Names)
-        for _, name in ipairs(sea2Names) do
+        addLabel("── SEA 2 ──")
+        local sea2 = {}
+        for name, _ in pairs(Sea2Islands) do table.insert(sea2, name) end
+        table.sort(sea2)
+        for _, name in ipairs(sea2) do
             local cf = Sea2Islands[name]
-            addTPItem("🏝️ " .. name, Color3.fromRGB(45, 45, 60), function() teleportCF(cf) end)
+            addTPItem("🏝️ " .. name, Color3.fromRGB(40, 40, 50), function() teleportCF(cf) end)
         end
-        addSectionLabel("── SEA 3 ──", Color3.fromRGB(255, 200, 80))
-        local sea3Names = {}
-        for name, _ in pairs(Sea3Islands) do table.insert(sea3Names, name) end
-        table.sort(sea3Names)
-        for _, name in ipairs(sea3Names) do
+        addLabel("── SEA 3 ──")
+        local sea3 = {}
+        for name, _ in pairs(Sea3Islands) do table.insert(sea3, name) end
+        table.sort(sea3)
+        for _, name in ipairs(sea3) do
             local cf = Sea3Islands[name]
-            addTPItem("🏝️ " .. name, Color3.fromRGB(45, 45, 60), function() teleportCF(cf) end)
+            addTPItem("🏝️ " .. name, Color3.fromRGB(40, 40, 50), function() teleportCF(cf) end)
         end
-        addSectionLabel("── ĐÓNG MENU ──", Color3.fromRGB(255, 100, 100))
-        addTPItem("❌ ĐÓNG MENU TELEPORT", Color3.fromRGB(180, 50, 50), function()
+        addLabel("── ĐÓNG ──", Color3.fromRGB(255, 100, 100))
+        addTPItem("❌ ĐÓNG TELEPORT", Color3.fromRGB(160, 45, 45), function()
             TPMenu.Visible = false
-            if refreshTaskbar then refreshTaskbar() end
         end)
     end
 
-    TPCloseBtn.MouseButton1Click:Connect(function()
-        TPMenu.Visible = false
-        if refreshTaskbar then refreshTaskbar() end
-    end)
+    TPClose.MouseButton1Click:Connect(function() TPMenu.Visible = false end)
     makeDrag(TPHeader, TPMenu)
-
-    -- ===== TASKBAR NGANG + POP-UP =====
-    Taskbar = Instance.new("Frame")
-    Taskbar.Name = "Taskbar"
-    Taskbar.Size = UDim2.new(0, 400, 0, 52)
-    Taskbar.Position = UDim2.new(0, 10, 1, -62)
-    Taskbar.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-    Taskbar.BorderSizePixel = 0
-    Taskbar.Active = true
-    Taskbar.ZIndex = 30
-    Taskbar.Parent = MenuGui
-    Instance.new("UICorner", Taskbar).CornerRadius = UDim.new(0, 10)
-    local tbStroke = Instance.new("UIStroke", Taskbar)
-    tbStroke.Color = Color3.fromRGB(0, 140, 255)
-    tbStroke.Thickness = 1.2
-
-    local DragHandle = Instance.new("TextButton")
-    DragHandle.Size = UDim2.new(0, 32, 0, 44)
-    DragHandle.Position = UDim2.new(0, 4, 0, 4)
-    DragHandle.BackgroundColor3 = Color3.fromRGB(35, 35, 48)
-    DragHandle.Text = "≡"
-    DragHandle.TextColor3 = Color3.fromRGB(200, 200, 220)
-    DragHandle.TextSize = 20
-    DragHandle.Font = Enum.Font.GothamBold
-    DragHandle.AutoButtonColor = false
-    DragHandle.Active = true
-    DragHandle.Parent = Taskbar
-    Instance.new("UICorner", DragHandle).CornerRadius = UDim.new(0, 6)
-
-    local MinTask = Instance.new("TextButton")
-    MinTask.Size = UDim2.new(0, 32, 0, 44)
-    MinTask.Position = UDim2.new(0, 40, 0, 4)
-    MinTask.BackgroundColor3 = Color3.fromRGB(35, 35, 48)
-    MinTask.Text = "–"
-    MinTask.TextColor3 = Color3.fromRGB(255, 255, 255)
-    MinTask.TextSize = 20
-    MinTask.Font = Enum.Font.GothamBold
-    MinTask.AutoButtonColor = false
-    MinTask.Active = true
-    MinTask.Parent = Taskbar
-    Instance.new("UICorner", MinTask).CornerRadius = UDim.new(0, 6)
-
-    local BtnN = Instance.new("TextButton")
-    BtnN.Size = UDim2.new(0, 44, 0, 44)
-    BtnN.Position = UDim2.new(0, 76, 0, 4)
-    BtnN.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
-    BtnN.Text = "N"
-    BtnN.TextColor3 = Color3.fromRGB(255, 60, 60)
-    BtnN.TextSize = 22
-    BtnN.Font = Enum.Font.GothamBlack
-    BtnN.AutoButtonColor = false
-    BtnN.Parent = Taskbar
-    Instance.new("UICorner", BtnN).CornerRadius = UDim.new(0, 8)
-
-    local BtnESP = Instance.new("TextButton")
-    BtnESP.Size = UDim2.new(0, 44, 0, 44)
-    BtnESP.Position = UDim2.new(0, 124, 0, 4)
-    BtnESP.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
-    BtnESP.Text = "ESP"
-    BtnESP.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnESP.TextSize = 11
-    BtnESP.Font = Enum.Font.GothamBold
-    BtnESP.AutoButtonColor = false
-    BtnESP.Parent = Taskbar
-    Instance.new("UICorner", BtnESP).CornerRadius = UDim.new(0, 8)
-
-    local BtnAIM = Instance.new("TextButton")
-    BtnAIM.Size = UDim2.new(0, 44, 0, 44)
-    BtnAIM.Position = UDim2.new(0, 172, 0, 4)
-    BtnAIM.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
-    BtnAIM.Text = "AIM"
-    BtnAIM.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnAIM.TextSize = 11
-    BtnAIM.Font = Enum.Font.GothamBold
-    BtnAIM.AutoButtonColor = false
-    BtnAIM.Parent = Taskbar
-    Instance.new("UICorner", BtnAIM).CornerRadius = UDim.new(0, 8)
-
-    local BtnSkillCam = Instance.new("TextButton")
-    BtnSkillCam.Size = UDim2.new(0, 44, 0, 44)
-    BtnSkillCam.Position = UDim2.new(0, 220, 0, 4)
-    BtnSkillCam.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
-    BtnSkillCam.Text = "🎥"
-    BtnSkillCam.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnSkillCam.TextSize = 16
-    BtnSkillCam.Font = Enum.Font.GothamBold
-    BtnSkillCam.AutoButtonColor = false
-    BtnSkillCam.Parent = Taskbar
-    Instance.new("UICorner", BtnSkillCam).CornerRadius = UDim.new(0, 8)
-
-    local BtnTP = Instance.new("TextButton")
-    BtnTP.Size = UDim2.new(0, 44, 0, 44)
-    BtnTP.Position = UDim2.new(0, 268, 0, 4)
-    BtnTP.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-    BtnTP.Text = "TP"
-    BtnTP.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnTP.TextSize = 12
-    BtnTP.Font = Enum.Font.GothamBold
-    BtnTP.AutoButtonColor = false
-    BtnTP.Parent = Taskbar
-    Instance.new("UICorner", BtnTP).CornerRadius = UDim.new(0, 8)
-
-    local BtnCam = Instance.new("TextButton")
-    BtnCam.Size = UDim2.new(0, 44, 0, 44)
-    BtnCam.Position = UDim2.new(0, 316, 0, 4)
-    BtnCam.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-    BtnCam.Text = "📷"
-    BtnCam.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnCam.TextSize = 16
-    BtnCam.Font = Enum.Font.GothamBold
-    BtnCam.AutoButtonColor = false
-    BtnCam.Parent = Taskbar
-    Instance.new("UICorner", BtnCam).CornerRadius = UDim.new(0, 8)
-
-    local BtnFOV = Instance.new("TextButton")
-    BtnFOV.Size = UDim2.new(0, 36, 0, 44)
-    BtnFOV.Position = UDim2.new(0, 360, 0, 4)
-    BtnFOV.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
-    BtnFOV.Text = "⭕"
-    BtnFOV.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnFOV.TextSize = 16
-    BtnFOV.Font = Enum.Font.GothamBold
-    BtnFOV.AutoButtonColor = false
-    BtnFOV.Parent = Taskbar
-    Instance.new("UICorner", BtnFOV).CornerRadius = UDim.new(0, 8)
-
-    MiniBtn = Instance.new("TextButton")
-    MiniBtn.Size = UDim2.new(0, 54, 0, 54)
-    MiniBtn.Position = UDim2.new(0, 10, 1, -64)
-    MiniBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
-    MiniBtn.Text = "N"
-    MiniBtn.TextColor3 = Color3.fromRGB(255, 60, 60)
-    MiniBtn.TextSize = 26
-    MiniBtn.Font = Enum.Font.GothamBlack
-    MiniBtn.AutoButtonColor = false
-    MiniBtn.Visible = false
-    MiniBtn.ZIndex = 30
-    MiniBtn.Parent = MenuGui
-    Instance.new("UICorner", MiniBtn).CornerRadius = UDim.new(1, 0)
-    local miniStroke = Instance.new("UIStroke", MiniBtn)
-    miniStroke.Color = Color3.fromRGB(0, 140, 255)
-    miniStroke.Thickness = 2
-
-    refreshTaskbar = function()
-        BtnN.BackgroundColor3 = (PCWindow and PCWindow.Visible) and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(30, 30, 40)
-        BtnESP.BackgroundColor3 = Config.ESPEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
-        BtnAIM.BackgroundColor3 = Config.SilentAimEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
-        BtnSkillCam.BackgroundColor3 = Config.SkillCamTest and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
-        BtnTP.BackgroundColor3 = (TPMenu and TPMenu.Visible) and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
-        BtnCam.BackgroundColor3 = Config.CameraLockEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
-        BtnFOV.BackgroundColor3 = Config.ShowFOVCircle and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
-
-        Taskbar.Visible = not Config.TaskbarMinimized
-        MiniBtn.Visible = Config.TaskbarMinimized
-    end
-
-    MinTask.MouseButton1Click:Connect(function()
-        Config.TaskbarMinimized = true
-        saveConfig()
-        refreshTaskbar()
-    end)
-
-    MiniBtn.MouseButton1Click:Connect(function()
-        Config.TaskbarMinimized = false
-        saveConfig()
-        refreshTaskbar()
-    end)
-
-    BtnN.MouseButton1Click:Connect(function()
-        PCWindow.Visible = not PCWindow.Visible
-        if PCWindow.Visible and FOVSlider then
-            FOVSlider.setValue(Config.AimbotFOV)
-        end
-        refreshTaskbar()
-    end)
-
-    BtnESP.MouseButton1Click:Connect(function()
-        Config.ESPEnabled = not Config.ESPEnabled
-        saveConfig()
-        refreshTaskbar()
-    end)
-
-    BtnAIM.MouseButton1Click:Connect(function()
-        Config.SilentAimEnabled = not Config.SilentAimEnabled
-        saveConfig()
-        refreshTaskbar()
-    end)
-
-    BtnSkillCam.MouseButton1Click:Connect(function()
-        Config.SkillCamTest = not Config.SkillCamTest
-        if Config.SkillCamTest then triggerSkillCam() end
-        saveConfig()
-        refreshTaskbar()
-    end)
-
-    BtnTP.MouseButton1Click:Connect(function()
-        if TPMenu then
-            TPMenu.Visible = not TPMenu.Visible
-            if TPMenu.Visible and buildTPList then buildTPList() end
-            refreshTaskbar()
-        end
-    end)
-
-    BtnCam.MouseButton1Click:Connect(function()
-        Config.CameraLockEnabled = not Config.CameraLockEnabled
-        saveConfig()
-        refreshTaskbar()
-    end)
-
-    BtnFOV.MouseButton1Click:Connect(function()
-        Config.ShowFOVCircle = not Config.ShowFOVCircle
-        updateFOVCircle()
-        saveConfig()
-        refreshTaskbar()
-    end)
-
-    makeDrag(DragHandle, Taskbar)
-    makeDrag(MiniBtn, MiniBtn)
-
-    refreshTaskbar()
-
-    task.delay(0.8, function()
-        pcall(function()
-            PCWindow.Visible = true
-            buildTPList()
-            refreshTaskbar()
-        end)
-    end)
 end
 
-pcall(buildFullUI)
+pcall(buildUI)
 updateFOVCircle()
-hookGuiButtons()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Box ESP khớp Skeleton (CFrame chuẩn, không lift)")
-print("   - Level đã fix không quét PlayerGui người khác")
-print("   - Bỏ click chiêu, thêm TEST Skill Cam lock 0.03s")
+print("   - Menu Redz: bấm nút N nổi để mở")
+print("   - Skill Cam 0.03s chỉ lock khi dùng chiêu")
+print("   - Đã bỏ No Cooldown và Taskbar hotkey")
