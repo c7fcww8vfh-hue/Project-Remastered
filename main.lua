@@ -1,10 +1,9 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V22.8 - FIX FOV + AUTO FARM EQUIP SWORD
+    🛠️ NGPHU HUB V22.9 - CAMERA LOCK RANGE = NỬA ĐẢO
     ========================================================
-    - Camera Lock CHỈ aim trong vòng FOV
-    - Auto Farm Candy: tự động trang bị kiếm (Tool) rồi đánh
-    - FIX spam phím E: chỉ đánh khi target còn sống + delay hợp lý
+    - Thêm giới hạn khoảng cách Camera Lock = ~1/2 hòn đảo (~800 studs)
+    - Vẫn giữ FOV check, chỉ aim trong vòng
     ========================================================
 ]]
 
@@ -36,7 +35,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V22.8"
+local VERSION = "V22.9"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -56,17 +55,18 @@ local Config = {
     MinLevel        = 1,
     MaxLevel        = 9999,
 
-    AimbotFOV        = 120,   -- mặc định 120° để thấy rõ FOV
+    AimbotFOV        = 120,
 
     CameraSmooth      = 0.35,
     CameraReleaseDelay = 0.5,
+    CameraLockRange   = 800,   -- ~1/2 hòn đảo (studs)
 
     RequirePvP        = false,
 
     AutoFarmCandy     = false,
     CandyMinLevel     = 5,
     CandyMaxLevel     = 50,
-    AutoEquipSword    = true,  -- tự động trang bị kiếm
+    AutoEquipSword    = true,
 
     ESP_BoxScale   = 1.0,
     ESP_LiftScale  = 0.0,
@@ -726,7 +726,6 @@ local function drawLine(parent, p1, p2, color, thickness)
     line.Parent = parent
 end
 
--- CHECK FOV: dùng góc camera thật (chính xác)
 local function isInFOV(targetPos)
     if not Camera then return false end
     if Config.AimbotFOV >= 360 then return true end
@@ -739,18 +738,12 @@ local function isInFOV(targetPos)
     return angleDeg <= Config.AimbotFOV / 2
 end
 
--- CHECK FOV: dùng vị trí screen (chính xác hơn cho aim)
-local function isInFOVScreen(targetPos)
-    if not Camera then return false end
-    if Config.AimbotFOV >= 360 then return true end
-    local vp = Camera.ViewportSize
-    if vp.X <= 0 or vp.Y <= 0 then return false end
-    local sp, onScreen = Camera:WorldToViewportPoint(targetPos)
-    if sp.Z <= 0 then return false end
-    local cx, cy = vp.X / 2, vp.Y / 2
-    local dist = math.sqrt((sp.X - cx)^2 + (sp.Y - cy)^2)
-    local radius = getFOVRadius()
-    return dist <= radius
+-- Kiểm tra khoảng cách (1/2 hòn đảo)
+local function isInCameraRange(targetPos)
+    local myRoot = getRoot(LocalPlayer)
+    if not myRoot or not targetPos then return false end
+    local dist = (targetPos - myRoot.Position).Magnitude
+    return dist <= Config.CameraLockRange
 end
 
 -- ========================================================
@@ -953,7 +946,7 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- CAMERA LOCK - CHỈ AIM TRONG FOV
+-- CAMERA LOCK - CHỈ AIM TRONG FOV + TRONG RANGE
 -- ========================================================
 local function findClosestTargetForCamera()
     local best, bestDist = nil, math.huge
@@ -966,8 +959,8 @@ local function findClosestTargetForCamera()
             local aimPt = getAimPoint(p)
             if hum and hum.Health > 0 and aimPt then
                 if not Config.RequirePvP or isPlayerInPvP(p) then
-                    -- CHỈ CHỌN TARGET TRONG FOV
-                    if isInFOV(aimPt) then
+                    -- CHỈ CHỌN TARGET TRONG FOV + TRONG RANGE
+                    if isInFOV(aimPt) and isInCameraRange(aimPt) then
                         local dist = (aimPt - myRoot.Position).Magnitude
                         if dist < bestDist then
                             best, bestDist = p, dist
@@ -1000,10 +993,10 @@ RunService.RenderStepped:Connect(function()
 
     if not shouldAim then return end
 
-    -- Nếu target hiện tại KHÔNG còn trong FOV -> reset để tìm target mới
+    -- Nếu target hiện tại KHÔNG còn trong FOV hoặc RANGE -> reset
     if camLockTarget and camLockTarget.Character then
         local pt = getAimPoint(camLockTarget)
-        if pt and not isInFOV(pt) then
+        if pt and (not isInFOV(pt) or not isInCameraRange(pt)) then
             camLockTarget = nil
         end
     end
@@ -1022,8 +1015,8 @@ RunService.RenderStepped:Connect(function()
         return
     end
 
-    -- Double-check FOV
-    if not isInFOV(aimPt) then
+    -- Double-check FOV + RANGE
+    if not isInFOV(aimPt) or not isInCameraRange(aimPt) then
         camLockTarget = nil
         return
     end
@@ -1037,7 +1030,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ========================================================
--- AUTO FARM CANDY - TỰ ĐỘNG TRANG BỊ KIẾM + ĐÁNH
+-- AUTO FARM CANDY
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
@@ -1046,7 +1039,6 @@ local farmIslandIdx = 1
 local farmLastIslandChange = 0
 local farmLastEquip = 0
 
--- ===== TOOL EQUIP =====
 local function findSwordInChar()
     local char = LocalPlayer.Character
     if not char then return nil end
@@ -1059,7 +1051,6 @@ end
 local function findSwordInBackpack()
     local bp = LocalPlayer:FindFirstChild("Backpack")
     if not bp then return nil end
-    -- Ưu tiên sword/kiếm
     for _, c in ipairs(bp:GetChildren()) do
         if c:IsA("Tool") then
             local name = string.lower(c.Name)
@@ -1071,7 +1062,6 @@ local function findSwordInBackpack()
             end
         end
     end
-    -- Nếu không có sword rõ ràng -> lấy tool đầu tiên
     for _, c in ipairs(bp:GetChildren()) do
         if c:IsA("Tool") then return c end
     end
@@ -1084,20 +1074,16 @@ local function equipBestSword()
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum then return false end
 
-    -- Đã cầm tool rồi
     if findSwordInChar() then return true end
 
-    -- Tìm trong backpack
     local sword = findSwordInBackpack()
     if not sword then return false end
 
-    -- Equip bằng cách set Parent vào Character (cách nhanh và chắc chắn nhất)
     local ok = pcall(function()
         sword.Parent = char
     end)
     if ok then return true end
 
-    -- Fallback: dùng Humanoid:EquipTool
     pcall(function()
         hum:EquipTool(sword)
     end)
@@ -1152,13 +1138,10 @@ local function teleportTo(pos)
     root.CFrame = targetCF
 end
 
--- ĐÁNH NPC - KHÔNG SPAM E, chỉ click chuột vào NPC
 local function attackNPC(npc)
     if not npc then return end
     local hum = npc:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return end
-
-    -- 1. Click vào NPC trên màn hình (kích hoạt tool đang cầm)
     local pos = getNPCPos(npc)
     if pos and VirtualInputManager then
         local sp = Camera:WorldToViewportPoint(pos)
@@ -1169,18 +1152,8 @@ local function attackNPC(npc)
             end)
         end
     end
-
-    -- 2. Kích hoạt Tool bằng Activated (không dùng phím E nữa để tránh spam)
-    local tool = findSwordInChar()
-    if tool then
-        pcall(function()
-            -- Gọi Activated signal qua Attribute (không thể gọi trực tiếp, dùng phím)
-            -- Thay vì spam E, chỉ bấm 1 lần với delay do caller kiểm soát
-        end)
-    end
 end
 
--- Đánh bằng phím E 1 lần (gọi từ loop có delay)
 local function pressAttackKey()
     if not VirtualInputManager then return end
     pcall(function()
@@ -1247,12 +1220,9 @@ local function teleportCF(cf)
     end)
 end
 
--- ========================================================
--- LOOP AUTO FARM - ĐÃ FIX SPAM E
--- ========================================================
 task.spawn(function()
     while true do
-        task.wait(0.2)  -- delay cơ bản giữa các action
+        task.wait(0.2)
 
         if not Config.AutoFarmCandy then continue end
         if screenRotating then continue end
@@ -1260,7 +1230,6 @@ task.spawn(function()
 
         local now = os.clock()
 
-        -- TỰ ĐỘNG TRANG BỊ KIẾM
         if Config.AutoEquipSword and (now - farmLastEquip) > 1 then
             farmLastEquip = now
             if not findSwordInChar() then
@@ -1268,7 +1237,6 @@ task.spawn(function()
             end
         end
 
-        -- Kiểm tra target
         if not farmTarget or not farmTarget.model
         or not farmTarget.model.Parent
         or not farmTarget.model:FindFirstChildOfClass("Humanoid")
@@ -1292,7 +1260,6 @@ task.spawn(function()
             end
         end
 
-        -- Có target -> TP gần + đánh
         if farmTarget and farmTarget.model and farmTarget.model.Parent then
             local hum = farmTarget.model:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
@@ -1301,25 +1268,17 @@ task.spawn(function()
                 if myRoot and npcPos then
                     local dist = (npcPos - myRoot.Position).Magnitude
 
-                    -- TP nếu quá xa
                     if dist > 12 and now - farmLastTP > 0.5 then
                         farmLastTP = now
                         teleportTo(npcPos)
                     end
 
-                    -- ĐÁNH: chỉ 1 lần mỗi 0.5s, KHÔNG SPAM
                     if dist <= 15 and now - farmLastAttack > 0.5 then
                         farmLastAttack = now
-
-                        -- Đảm bảo đang cầm tool
                         if Config.AutoEquipSword and not findSwordInChar() then
                             equipBestSword()
                         end
-
-                        -- Click vào NPC để kích hoạt tool
                         attackNPC(farmTarget.model)
-
-                        -- Nếu không có tool, bấm E để đấm tay
                         if not findSwordInChar() then
                             pressAttackKey()
                         end
@@ -1396,8 +1355,8 @@ local function buildUI()
 
     MainPanel = Instance.new("Frame")
     MainPanel.Name = "MainPanel"
-    MainPanel.Size = UDim2.new(0, 280, 0, 460)
-    MainPanel.Position = UDim2.new(0.5, -140, 0.5, -230)
+    MainPanel.Size = UDim2.new(0, 280, 0, 500)
+    MainPanel.Position = UDim2.new(0.5, -140, 0.5, -250)
     MainPanel.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
     MainPanel.BorderSizePixel = 0
     MainPanel.Visible = false
@@ -1616,6 +1575,10 @@ local function buildUI()
         Config.CameraSmooth = v
     end, true)
 
+    addSlider("Tầm Camera Lock", 200, 2000, Config.CameraLockRange, function(v)
+        Config.CameraLockRange = v
+    end)
+
     addToggle("Auto Farm Candy", Config.AutoFarmCandy, function(v)
         Config.AutoFarmCandy = v
         if v then
@@ -1833,5 +1796,5 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Camera Lock: CHỈ aim trong vòng FOV")
-print("   - Auto Farm Candy: tự cầm kiếm + không spam E")
+print("   - Camera Lock: chỉ aim trong FOV + trong tầm ~1/2 hòn đảo (800 studs)")
+print("   - Có slider Tầm Camera Lock (200-2000 studs)")
