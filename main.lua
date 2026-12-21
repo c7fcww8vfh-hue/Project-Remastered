@@ -1,21 +1,22 @@
 --[[
     ========================================================
-    🔥 NGPHU HUB V23.0 - CLEAN EDITION
+    🛠️ NGPHU HUB V22.3 - CAMERA LOCK LOGIC V16.4 + V20 ESP
     ========================================================
-    ✅ ESP Box / Skeleton / Snapline / Level / Island / PvP
-    ✅ FOV Circle (visual only)
-    ✅ Camera Lock (aim camera, KHÔNG click, KHÔNG macro)
-    ✅ Teleport All Island + Sea Remotes
-    ❌ ĐÃ XOÁ: SilentAim click, VirtualInputManager click,
-       Tool.Activated hook, InputBegan key hook, Namecall hook
+    - Camera Lock giống V16.4: bám nhân vật, hướng về player gần
+      nhất trong vòng FOV & 1 đảo, nhả khi giữ màn hình
+    - Aim & click target như V16.4
+    - Giữ nguyên ESP Box/Skeleton/Snapline, Level/PvP, Menu, TP
     ========================================================
 ]]
 
-local Players           = game:GetService("Players")
-local Workspace         = game:GetService("Workspace")
-local RunService        = game:GetService("RunService")
-local UserInputService  = game:GetService("UserInputService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players          = game:GetService("Players")
+local Workspace        = game:GetService("Workspace")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage= game:GetService("ReplicatedStorage")
+
+local VirtualInputManager = nil
+pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
 
 local LocalPlayer = Players.LocalPlayer
 local Camera      = Workspace.CurrentCamera
@@ -36,36 +37,39 @@ pcall(function()
     end
 end)
 
-local VERSION  = "V23.0"
-local CFG_FILE = "NGPHU_HUB_V23.cfg"
+local VERSION = "V22.3"
+local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
 -- CONFIG
 -- ========================================================
 local Config = {
-    ESPEnabled        = true,
-    BoxEnabled        = true,
-    SkeletonEnabled   = true,
-    LineEnabled       = true,
-    ShowLevel         = true,
-    ShowIsland        = true,
-    ShowFOVCircle     = true,
-    ESPOnlyInFOV      = false,
+    ESPEnabled      = true,
+    BoxEnabled      = true,
+    SkeletonEnabled = true,
+    LineEnabled     = true,
+    ShowLevel       = true,
+    ShowIsland      = true,
+    ShowFOVCircle   = true,
+    ESPOnlyInFOV    = false,
 
-    LevelFilter       = false,
-    MinLevel          = 1,
-    MaxLevel          = 9999,
+    LevelFilter     = false,
+    MinLevel        = 1,
+    MaxLevel        = 9999,
 
-    AimbotFOV         = 360,
+    SilentAimEnabled = true,
+    AimbotFOV        = 360,
+    AimbotPriority   = "screen",
 
     CameraLockEnabled = false,
     CameraLockRange   = 450,
     CameraSmooth      = 0.25,
 
     RequirePvP        = true,
+    AimLockDuration   = 0.35,
 
-    ESP_BoxScale      = 1.0,
-    ESP_LiftScale     = 0.0,
+    ESP_BoxScale   = 1.0,
+    ESP_LiftScale  = 0.0,
     Camera_AimHeightRatio = 0.7,
 
     ColorBox      = Color3.fromRGB(255, 60, 60),
@@ -220,7 +224,7 @@ local function updateFOVCircle()
 end
 
 -- ========================================================
--- THEO DÕI GIỮ MÀN HÌNH (để nhả camera lock)
+-- THEO DÕI GIỮ MÀN HÌNH
 -- ========================================================
 local MenuGui
 local screenHeld = false
@@ -529,7 +533,7 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 -- ========================================================
--- ESP BOX KHỚP SKELETON
+-- ESP BOX KHỚP SKELETON (LOGIC V20)
 -- ========================================================
 local BODY_PART_NAMES = {
     "Head", "Torso", "UpperTorso", "LowerTorso",
@@ -928,12 +932,15 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- CAMERA LOCK (CHỈ AIM CAMERA - KHÔNG CLICK, KHÔNG MACRO)
+-- AIM & CAMERA LOCK (LOGIC V16.4 - BÁM NHÂN VẬT)
 -- ========================================================
-local function findClosestTargetForCamera()
+local aimLockTarget = nil
+local aimLockUntil  = 0
+
+local function findNearestPlayer()
     local best, bestDist = nil, math.huge
     local myRoot = getRoot(LocalPlayer)
-    if not myRoot then return nil end
+    local camPos = Camera.CFrame.Position
 
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
@@ -949,6 +956,84 @@ local function findClosestTargetForCamera()
                     passFilter = isPlayerInPvP(p)
                 end
                 if passFilter then
+                    local myPos = myRoot and myRoot.Position or camPos
+                    local dist = (aimPt - myPos).Magnitude
+                    if isInFOV(aimPt) and dist < bestDist then
+                        best, bestDist = p, dist
+                    end
+                end
+            end
+        end
+    end
+    return best, bestDist
+end
+
+local function snapAimToTarget(target, lock)
+    if not target then return nil end
+    local myRoot = getRoot(LocalPlayer)
+    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
+    if not myRoot or not aimPt then return nil end
+
+    local savedCam = Camera.CFrame
+    local flatPos = Vector3.new(aimPt.X, myRoot.Position.Y, aimPt.Z)
+    myRoot.CFrame = CFrame.lookAt(myRoot.Position, flatPos)
+    Camera.CFrame = savedCam
+
+    if lock then
+        aimLockTarget = target
+        aimLockUntil  = os.clock() + Config.AimLockDuration
+    end
+    return aimPt
+end
+
+local function clickTarget(target)
+    if not target then return end
+    if not VirtualInputManager then return end
+    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
+    if not aimPt then return end
+    local sp, on = Camera:WorldToViewportPoint(aimPt)
+    if sp.Z <= 0 then return end
+    pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+        task.wait(0.05)
+        VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+    end)
+end
+
+local function silentAimFire()
+    if not Config.SilentAimEnabled then return end
+    local target = findNearestPlayer()
+    if not target then return end
+    local aimPt = snapAimToTarget(target, true)
+    if aimPt then
+        clickTarget(target)
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    if os.clock() < aimLockUntil and aimLockTarget then
+        local char = aimLockTarget.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 and (not Config.RequirePvP or isPlayerInPvP(aimLockTarget)) then
+            snapAimToTarget(aimLockTarget, false)
+        else
+            aimLockTarget = nil
+        end
+    end
+end)
+
+-- 🔥 CAMERA LOCK: Logic V16.4 nhưng thêm check 1 đảo + nhả khi giữ màn hình
+local function findClosestTargetForCamera()
+    local best, bestDist = nil, math.huge
+    local myRoot = getRoot(LocalPlayer)
+    if not myRoot then return nil end
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local hum = p.Character:FindFirstChildOfClass("Humanoid")
+            local aimPt = getESPCameraAimPoint(p) or getAimPoint(p)
+            if hum and hum.Health > 0 and aimPt then
+                if not Config.RequirePvP or isPlayerInPvP(p) then
                     local dist = (aimPt - myRoot.Position).Magnitude
                     if dist <= Config.CameraLockRange and isInFOV(aimPt) and dist < bestDist then
                         best, bestDist = p, dist
@@ -970,8 +1055,76 @@ RunService.RenderStepped:Connect(function()
     if not aimPt then return end
     local camPos = Camera.CFrame.Position
     local lookAt = CFrame.lookAt(camPos, aimPt)
-    Camera.CFrame = Camera.CFrame:Lerp(lookAt, Config.CameraSmooth)
+    Camera.CFrame = Camera.CFrame:Lerp(lookAt, 0.25)
 end)
+
+-- ========================================================
+-- HOOK REMOTE AIM (KHÔNG CHẶN SKILL)
+-- ========================================================
+pcall(function()
+    if not hookmetamethod then return end
+    local oldNamecall
+    oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+        local method = getnamecallmethod()
+        local result = oldNamecall(self, ...)
+        if Config.SilentAimEnabled and method then
+            local ok, name = pcall(function() return self.Name end)
+            if ok and name then
+                local lower = tostring(name):lower()
+                if method == "Activate" or (method == "FireServer" or method == "InvokeServer")
+                and (lower == "comme_" or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit")) then
+                    task.spawn(function()
+                        pcall(silentAimFire)
+                    end)
+                end
+            end
+        end
+        return result
+    end)
+end)
+
+-- Input + Tool hooks
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Z
+    or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.C
+    or input.KeyCode == Enum.KeyCode.V or input.KeyCode == Enum.KeyCode.F then
+        task.spawn(function()
+            pcall(silentAimFire)
+        end)
+    end
+end)
+
+local function hookTool(tool)
+    if not tool:IsA("Tool") then return end
+    if not tool:GetAttribute("NGPHU_Hook") then
+        tool:SetAttribute("NGPHU_Hook", true)
+        tool.Activated:Connect(function()
+            task.spawn(function()
+                pcall(silentAimFire)
+            end)
+        end)
+    end
+end
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+    task.wait(0.5)
+    for _, c in ipairs(char:GetChildren()) do
+        if c:IsA("Tool") then hookTool(c) end
+    end
+    char.ChildAdded:Connect(function(c)
+        if c:IsA("Tool") then hookTool(c) end
+    end)
+end)
+
+if LocalPlayer.Character then
+    for _, c in ipairs(LocalPlayer.Character:GetChildren()) do
+        if c:IsA("Tool") then hookTool(c) end
+    end
+    LocalPlayer.Character.ChildAdded:Connect(function(c)
+        if c:IsA("Tool") then hookTool(c) end
+    end)
+end
 
 -- ========================================================
 -- TELEPORT
@@ -1008,7 +1161,7 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- UI
+-- UI REDZ STYLE
 -- ========================================================
 local MainPanel, TPMenu, buildTPList
 
@@ -1270,6 +1423,7 @@ local function buildUI()
         Config.ShowFOVCircle = v
         updateFOVCircle()
     end)
+    addToggle("Silent Aim", Config.SilentAimEnabled, function(v) Config.SilentAimEnabled = v end)
     addToggle("Camera Lock", Config.CameraLockEnabled, function(v) Config.CameraLockEnabled = v end)
 
     local fovSlider = addSlider("Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
@@ -1293,6 +1447,7 @@ local function buildUI()
 
     makeDrag(Header, MainPanel)
 
+    -- Nút N kéo + toggle
     local dragN, startN, targetN = false, nil, nil
     NBtn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -1465,10 +1620,6 @@ local function buildUI()
 end
 
 pcall(buildUI)
-updateFOVCircle()
-
-print("✅ NGPHU HUB " .. VERSION .. " CLEAN EDITION đã load!")
-print("   - ESP Box / Skeleton / Snapline / Level / Island / PvP")
-print("   - Camera Lock (aim camera, KHÔNG click, KHÔNG macro)")
-print("   - Teleport All Island + Sea Remotes")
-print("   - ❌ Đã xoá toàn bộ auto-click / VirtualInputManager / macro hooks")
+updateFOVprint("✅ NGPHU HUB " .. VERSION .. " đã load!")
+print("   - Camera Lock giống V16.4: bám nhân vật, trong 1 đảo & FOV")
+print("   - Nhả camera khi giữ màn hình")
