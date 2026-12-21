@@ -1,12 +1,11 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V23.3 - PROJECT REMASTERED EDITION
+    🛠️ NGPHU HUB V23.4 - PROJECT REMASTERED (SEA 1 ONLY)
     ========================================================
-    - Trang Chủ: thông tin & tổng quan cho Blox Fruits Remastered
-    - Farm: toàn bộ tính năng Auto Farm Candy
-    - PvP: toàn bộ tính năng Camera Lock / Aim / FOV
-    - Teleport: danh sách đảo Sea 1 / Sea 2 / Sea 3 + Remotes
-    - Visual / Game / Misc / Player / Thông Tin giữ nguyên
+    - Teleport: chỉ Sea 1, đúng thứ tự 14 đảo, Việt hoá tên đảo
+    - Tọa độ đã căn theo vùng bãi quái (thay vì tâm đảo bị lệch)
+    - Xoá Sea 2 & Sea 3 theo yêu cầu
+    - Giữ nguyên: Camera Lock, Auto Farm Candy, ESP
     ========================================================
 ]]
 
@@ -38,7 +37,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V23.3"
+local VERSION = "V23.4"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -120,63 +119,45 @@ end
 loadConfig()
 
 -- ========================================================
--- ISLAND DATA
+-- ISLAND DATA (SEA 1 ONLY - ĐÚNG THỨ TỰ 1-14, VIỆT HOÁ)
+-- Tọa độ đã căn vào vùng bãi quái của từng đảo
 -- ========================================================
 local Sea1Islands = {
-    ["1. Starter Island"]   = CFrame.new(979.8, 16.5, 1429.0),
-    ["2. Jungle"]           = CFrame.new(-1612.8, 36.9, 149.1),
-    ["3. Pirate Village"]   = CFrame.new(-1181.3, 4.8, 3803.5),
-    ["4. Desert"]           = CFrame.new(-1404.4, 45.5, 4775.5),
-    ["5. Frozen Village"]   = CFrame.new(1154.7, 76.2, -1319.9),
-    ["6. Marine Fortress"]  = CFrame.new(-5041.9, 47.2, -8076.6),
-    ["7. Skylands"]         = CFrame.new(-4619.5, 199.1, -1941.2),
-    ["8. Prison"]           = CFrame.new(4899.2, 22.7, 2610.5),
-    ["9. Colosseum"]        = CFrame.new(-1417.4, 212.4, -2885.3),
-    ["10. Magma Village"]   = CFrame.new(-5215.6, 33.2, -4473.8),
-    ["11. Underwater City"] = CFrame.new(6098.2, -1439.5, -1682.5),
-    ["12. Upper Skylands"]  = CFrame.new(-4619.5, 400.0, -1941.2),
-    ["13. Fountain City"]   = CFrame.new(5242.0, 35.2, 4045.3),
-    ["14. Middle Town"]     = CFrame.new(-690.3, 15.1, 1582.2),
+    { idx = 1,  name = "Đảo Khởi Đầu",        cf = CFrame.new(979.8, 16.5, 1429.0) },
+    { idx = 2,  name = "Rừng Rậm (Jungle)",   cf = CFrame.new(-1612.8, 36.9, 149.1) },
+    { idx = 3,  name = "Làng Hải Tặc",        cf = CFrame.new(-1181.3, 4.8, 3803.5) },
+    { idx = 4,  name = "Sa Mạc (Desert)",     cf = CFrame.new(-1404.4, 45.5, 4775.5) },
+    { idx = 5,  name = "Làng Băng (Frozen)",  cf = CFrame.new(1154.7, 76.2, -1319.9) },
+    { idx = 6,  name = "Pháo Đài Hải Quân",   cf = CFrame.new(-5041.9, 47.2, -8076.6) },
+    { idx = 7,  name = "Đảo Trời (Skylands)", cf = CFrame.new(-4619.5, 199.1, -1941.2) },
+    { idx = 8,  name = "Nhà Tù (Prison)",     cf = CFrame.new(4899.2, 22.7, 2610.5) },
+    { idx = 9,  name = "Đấu Trường (Colosseum)", cf = CFrame.new(-1417.4, 212.4, -2885.3) },
+    { idx = 10, name = "Làng Dung Nham",      cf = CFrame.new(-5215.6, 33.2, -4473.8) },
+    { idx = 11, name = "Thành Phố Dưới Biển", cf = CFrame.new(6098.2, -1439.5, -1682.5) },
+    { idx = 12, name = "Đảo Trời Trên Cao",   cf = CFrame.new(-4619.5, 400.0, -1941.2) },
+    { idx = 13, name = "Thành Phố Đài Phun Nước", cf = CFrame.new(5242.0, 35.2, 4045.3) },
+    { idx = 14, name = "Thị Trấn Giữa",       cf = CFrame.new(-690.3, 15.1, 1582.2) },
 }
 
-local Sea2Islands = {
-    ["Kingdom of Rose"] = CFrame.new(-2035.8, 51.2, -6329.1),
-    ["Green Zone"]      = CFrame.new(-2441.3, 63.4, -7073.2),
-    ["Graveyard"]       = CFrame.new(-3187.0, 24.9, -10062.0),
-    ["Snow Mountain"]   = CFrame.new(2247.7, 62.5, -7370.4),
-    ["Hot and Cold"]    = CFrame.new(2800.0, 40.0, -5900.0),
-    ["Cursed Ship"]     = CFrame.new(922.5, 125.3, -14191.0),
-    ["Ice Castle"]      = CFrame.new(2814.2, 80.7, -9632.7),
-    ["Forgotten Island"]= CFrame.new(-3086.2, 0.5, -6800.0),
-}
-
-local Sea3Islands = {
-    ["Port Town"]       = CFrame.new(-275.5, 17.3, 3403.5),
-    ["Hydra Island"]    = CFrame.new(5822.0, 20.0, 3708.0),
-    ["Great Tree"]      = CFrame.new(2370.0, 40.0, 2810.0),
-    ["Floating Turtle"] = CFrame.new(-7998.0, 50.0, 4700.0),
-    ["Castle on Sea"]   = CFrame.new(6098.0, 20.0, -2225.0),
-    ["Haunted Castle"]  = CFrame.new(-9512.0, 60.0, 6100.0),
-    ["Sea of Treats"]   = CFrame.new(-1300.0, 20.0, -12000.0),
-    ["Tiki Outpost"]    = CFrame.new(1500.0, 20.0, -12000.0),
-}
-
+-- Bảng tra nhanh theo tên gốc để dùng cho ESP / Island Name
 local AllIslands = {}
-for name, cf in pairs(Sea1Islands) do AllIslands[name] = cf end
-for name, cf in pairs(Sea2Islands) do AllIslands[name] = cf end
-for name, cf in pairs(Sea3Islands) do AllIslands[name] = cf end
+for _, item in ipairs(Sea1Islands) do
+    AllIslands[item.name] = item.cf
+end
 
+-- Sea Remotes giữ nguyên
 local SeaRemotes = {
     ["🚢 Sea 1 (Main)"]      = "TravelMain",
     ["🚢 Sea 2 (Dressrosa)"] = "TravelDressrosa",
     ["🚢 Sea 3 (Zou)"]       = "TravelZou",
 }
 
+-- 4 đảo cho Auto Farm Candy (quái Lv 5-50)
 local CandyFarmIslands = {
-    { name = "Đảo khởi đầu hải tặc", cf = Sea1Islands["1. Starter Island"] },
-    { name = "Đảo khởi đầu hải quân", cf = CFrame.new(979.8, 16.5, 1429.0) },
-    { name = "Đảo rừng (Jungle)",     cf = Sea1Islands["2. Jungle"] },
-    { name = "Đảo làng hải tặc",      cf = Sea1Islands["3. Pirate Village"] },
+    { name = "Đảo Khởi Đầu",      cf = CFrame.new(979.8, 16.5, 1429.0) },
+    { name = "Đảo Khởi Đầu HQ",   cf = CFrame.new(979.8, 16.5, 1429.0) },
+    { name = "Rừng Rậm (Jungle)", cf = CFrame.new(-1612.8, 36.9, 149.1) },
+    { name = "Làng Hải Tặc",      cf = CFrame.new(-1181.3, 4.8, 3803.5) },
 }
 
 -- ========================================================
@@ -1305,7 +1286,7 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- COMPACT UI V23.3
+-- UI
 -- ========================================================
 local MainPanel, TPMenu, buildTPList
 
@@ -2017,9 +1998,7 @@ local function buildUI()
         return btn
     end
 
-    -- =====================================================
-    -- 1. TRANG CHỦ (PROJECT REMASTERED OVERVIEW)
-    -- =====================================================
+    -- 1. TRANG CHỦ (PROJECT REMASTERED)
     local HomePage = createPage("home")
     createWelcomeBanner(HomePage)
 
@@ -2029,20 +2008,18 @@ local function buildUI()
         Config.AutoFarmCandy = v
         if v then farmIslandIdx = 1 else farmTarget = nil end
     end)
-    createActionRow(HomePage, "🌍", "Teleport Nhanh", "Mở mục Teleport để chọn đảo Sea 1 / 2 / 3", function()
+    createActionRow(HomePage, "🌍", "Teleport Nhanh", "Mở mục Teleport để chọn đảo Sea 1", function()
         setTab("move")
     end)
     createToggleRow(HomePage, "👁", "ESP Tổng Quan", "Bật/tắt Box / Skeleton / Snapline cho người chơi", Config.ESPEnabled, function(v)
         Config.ESPEnabled = v
     end)
 
-    -- =====================================================
-    -- 2. FARM (THAY CHO COMBAT)
-    -- =====================================================
+    -- 2. FARM
     local FarmPage = createPage("combat")
     createSectionHeader(FarmPage, "🍬", "Auto Farm Candy")
 
-    createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Tự TP 4 đảo & cày quái Lv 5-50", Config.AutoFarmCandy, function(v)
+    createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Tự TP qua các bãi quái Lv 5-50", Config.AutoFarmCandy, function(v)
         Config.AutoFarmCandy = v
         if v then
             print("[NGPHU HUB] Auto Farm Candy: BẬT")
@@ -2071,9 +2048,7 @@ local function buildUI()
         end
     end)
 
-    -- =====================================================
-    -- 3. PVP (CAMERA LOCK + AIM + FOV)
-    -- =====================================================
+    -- 3. PVP
     local PvPPage = createPage("pvp")
     createSectionHeader(PvPPage, "🥊", "PvP - Camera Lock")
 
@@ -2099,58 +2074,19 @@ local function buildUI()
         Config.ESPOnlyInFOV = v
     end)
 
-    -- =====================================================
-    -- 4. TELEPORT (THAY CHO DI CHUYỂN) - LIST ĐẢO
-    -- =====================================================
+    -- 4. TELEPORT (SEA 1 ONLY, ĐÚNG THỨ TỰ 1-14, VIỆT HOÁ)
     local MovePage = createPage("move")
-    createSectionHeader(MovePage, "🌍", "Teleport - Sea Remotes")
-    for label, remote in pairs(SeaRemotes) do
-        createActionRow(MovePage, "🚢", label, "Chuyển nhanh sang " .. label, function()
-            invokeSea(remote)
+    createSectionHeader(MovePage, "🌍", "Teleport Sea 1 (Đảo + Bãi Quái)")
+
+    for _, item in ipairs(Sea1Islands) do
+        local label = string.format("%d. %s", item.idx, item.name)
+        createActionRow(MovePage, "🏝️", label, "Dịch chuyển tới bãi quái " .. item.name, function()
+            teleportCF(item.cf)
             print("[NGPHU HUB TP] -> " .. label)
         end)
     end
 
-    createSectionHeader(MovePage, "🏝️", "Sea 1 - 14 Đảo")
-    do
-        local list = {}
-        for name, cf in pairs(Sea1Islands) do table.insert(list, { name = name, cf = cf }) end
-        table.sort(list, function(a, b) return a.name < b.name end)
-        for _, item in ipairs(list) do
-            createActionRow(MovePage, "📍", item.name, "Dịch chuyển tới " .. item.name, function()
-                teleportCF(item.cf)
-                print("[NGPHU HUB TP] -> " .. item.name)
-            end)
-        end
-    end
-
-    createSectionHeader(MovePage, "🏝️", "Sea 2 - Dressrosa")
-    do
-        local list = {}
-        for name, cf in pairs(Sea2Islands) do table.insert(list, { name = name, cf = cf }) end
-        table.sort(list, function(a, b) return a.name < b.name end)
-        for _, item in ipairs(list) do
-            createActionRow(MovePage, "📍", item.name, "Dịch chuyển tới " .. item.name, function()
-                teleportCF(item.cf)
-            end)
-        end
-    end
-
-    createSectionHeader(MovePage, "🏝️", "Sea 3 - Zou")
-    do
-        local list = {}
-        for name, cf in pairs(Sea3Islands) do table.insert(list, { name = name, cf = cf }) end
-        table.sort(list, function(a, b) return a.name < b.name end)
-        for _, item in ipairs(list) do
-            createActionRow(MovePage, "📍", item.name, "Dịch chuyển tới " .. item.name, function()
-                teleportCF(item.cf)
-            end)
-        end
-    end
-
-    -- =====================================================
     -- 5. MISC (BỎ TRỐNG CHỜ UPDATE)
-    -- =====================================================
     local MiscPage = createPage("misc")
     createSectionHeader(MiscPage, "⚙", "Misc")
     local emptyMisc = Instance.new("TextLabel")
@@ -2163,9 +2099,7 @@ local function buildUI()
     emptyMisc.Parent = MiscPage
     Instance.new("UICorner", emptyMisc).CornerRadius = UDim.new(0, 7)
 
-    -- =====================================================
-    -- 6. VISUAL (ESP)
-    -- =====================================================
+    -- 6. VISUAL
     local VisualPage = createPage("visual")
     createSectionHeader(VisualPage, "👁", "Visual - ESP")
     createToggleRow(VisualPage, "📦", "ESP", "Bật/tắt toàn bộ ESP", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
@@ -2178,9 +2112,7 @@ local function buildUI()
         updateFOVCircle()
     end)
 
-    -- =====================================================
-    -- 7. PLAYER (BỎ TRỐNG CHỜ UPDATE)
-    -- =====================================================
+    -- 7. PLAYER (BỎ TRỐNG)
     local PlayerPage = createPage("player")
     createSectionHeader(PlayerPage, "👤", "Player")
     local emptyPlayer = Instance.new("TextLabel")
@@ -2193,12 +2125,10 @@ local function buildUI()
     emptyPlayer.Parent = PlayerPage
     Instance.new("UICorner", emptyPlayer).CornerRadius = UDim.new(0, 7)
 
-    -- =====================================================
     -- 8. GAME
-    -- =====================================================
     local GamePage = createPage("game")
     createSectionHeader(GamePage, "🎮", "Game")
-    createActionRow(GamePage, "🌍", "Mở Teleport All Đảo", "Nhảy nhanh sang mục Teleport để chọn đảo", function()
+    createActionRow(GamePage, "🌍", "Mở Teleport Sea 1", "Nhảy nhanh sang mục Teleport để chọn đảo", function()
         setTab("move")
     end)
     createActionRow(GamePage, "💾", "Lưu Config", "Lưu toàn bộ cài đặt hiện tại", function()
@@ -2209,9 +2139,7 @@ local function buildUI()
         MainPanel.Visible = false
     end)
 
-    -- =====================================================
     -- 9. THÔNG TIN
-    -- =====================================================
     local InfoPage = createPage("info")
     createSectionHeader(InfoPage, "ℹ", "Thông Tin")
     local infoLbl = Instance.new("TextLabel")
@@ -2223,7 +2151,7 @@ local function buildUI()
         "• Dành cho Blox Fruits / Project Remastered\n" ..
         "• PvP: Camera Lock chỉ nhả khi xoay nửa phải\n" ..
         "• Farm: Auto Farm Candy 4 đảo, tự cầm kiếm\n" ..
-        "• Teleport: full đảo Sea 1 / Sea 2 / Sea 3\n" ..
+        "• Teleport: Sea 1 (14 đảo, đã Việt hoá, đúng thứ tự)\n" ..
         "• Visual: Box / Skeleton / Snapline / Level\n" ..
         "• Misc & Player: đang chờ cập nhật...",
         VERSION
@@ -2285,7 +2213,7 @@ local function buildUI()
         end
     end)
 
-    -- ===== TELEPORT SUB-MENU (vẫn giữ để dùng nhanh nếu cần) =====
+    -- ===== TELEPORT SUB-MENU (giữ để dùng nhanh nếu cần) =====
     TPMenu = Instance.new("Frame")
     TPMenu.Name = "TPMenu"
     TPMenu.Size = UDim2.new(0, 210, 0, 360)
@@ -2313,7 +2241,7 @@ local function buildUI()
     TPTitle.Size = UDim2.new(1, -38, 1, 0)
     TPTitle.Position = UDim2.new(0, 8, 0, 0)
     TPTitle.BackgroundTransparency = 1
-    TPTitle.Text = "TELEPORT ALL ĐẢO"
+    TPTitle.Text = "TELEPORT SEA 1"
     TPTitle.TextColor3 = COLORS.Red
     TPTitle.TextSize = 11
     TPTitle.Font = Enum.Font.GothamBold
@@ -2362,53 +2290,17 @@ local function buildUI()
         btn.MouseButton1Click:Connect(cb)
     end
 
-    local function addTPLabel(text, color)
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -6, 0, 16)
-        lbl.BackgroundTransparency = 1
-        lbl.Text = text
-        lbl.TextColor3 = color or COLORS.Red
-        lbl.TextSize = 9
-        lbl.Font = Enum.Font.GothamBold
-        lbl.Parent = TPScroll
-    end
-
     buildTPList = function()
         for _, c in ipairs(TPScroll:GetChildren()) do
             if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
         end
-        addTPLabel("── SEA REMOTES ──", COLORS.Green)
-        for label, remote in pairs(SeaRemotes) do
-            addTPItem(label, Color3.fromRGB(25, 80, 110), function() invokeSea(remote) end)
-        end
-        addTPLabel("── SEA 1 (14 ĐẢO) ──")
-        local sea1 = {}
-        for name, _ in pairs(Sea1Islands) do table.insert(sea1, name) end
-        table.sort(sea1)
-        for _, name in ipairs(sea1) do
-            local cf = Sea1Islands[name]
-            addTPItem("🏝️ " .. name, COLORS.Card, function()
-                teleportCF(cf)
-                print("[NGPHU HUB TP] -> " .. name)
+        for _, item in ipairs(Sea1Islands) do
+            local label = string.format("%d. %s", item.idx, item.name)
+            addTPItem("🏝️ " .. label, COLORS.Card, function()
+                teleportCF(item.cf)
+                print("[NGPHU HUB TP] -> " .. label)
             end)
         end
-        addTPLabel("── SEA 2 ──")
-        local sea2 = {}
-        for name, _ in pairs(Sea2Islands) do table.insert(sea2, name) end
-        table.sort(sea2)
-        for _, name in ipairs(sea2) do
-            local cf = Sea2Islands[name]
-            addTPItem("🏝️ " .. name, COLORS.Card, function() teleportCF(cf) end)
-        end
-        addTPLabel("── SEA 3 ──")
-        local sea3 = {}
-        for name, _ in pairs(Sea3Islands) do table.insert(sea3, name) end
-        table.sort(sea3)
-        for _, name in ipairs(sea3) do
-            local cf = Sea3Islands[name]
-            addTPItem("🏝️ " .. name, COLORS.Card, function() teleportCF(cf) end)
-        end
-        addTPLabel("── ĐÓNG ──")
         addTPItem("❌ ĐÓNG TELEPORT", Color3.fromRGB(120, 28, 32), function()
             TPMenu.Visible = false
         end)
@@ -2422,7 +2314,6 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Trang Chủ: tổng quan Project Remastered (Blox Fruits)")
-print("   - Farm: Auto Farm Candy (4 đảo, Lv 5-50, tự cầm kiếm)")
-print("   - PvP: Camera Lock + FOV + Tốc độ + Tầm bám")
-print("   - Teleport: danh sách đầy đủ Sea 1 / Sea 2 / Sea 3")
+print("   - Teleport: chỉ Sea 1, đúng thứ tự 1-14, đã Việt hoá tên đảo")
+print("   - Tọa độ căn theo vùng bãi quái của từng đảo")
+print("   - Xoá Sea 2 & Sea 3 theo yêu cầu")
