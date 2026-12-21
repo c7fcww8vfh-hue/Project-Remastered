@@ -1,11 +1,11 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V22.3 - CAMERA LOCK LOGIC V16.4 + V20 ESP
+    🛠️ NGPHU HUB V22.4 - CAMERA LOCK FIXED + AIMBOT OPTIMIZED
     ========================================================
-    - Camera Lock giống V16.4: bám nhân vật, hướng về player gần
-      nhất trong vòng FOV & 1 đảo, nhả khi giữ màn hình
-    - Aim & click target như V16.4
-    - Giữ nguyên ESP Box/Skeleton/Snapline, Level/PvP, Menu, TP
+    - Camera Lock: lerp mượt theo dt, nhả khi user xoay màn hình
+    - Aimbot: dùng mousemove + click, không xoay root (tránh văng)
+    - Teleport: 3 lần TP + skipLift cho đảo Y âm (Underwater City)
+    - ESP Box/Skeleton/Snapline, Level/PvP, Menu, TP giữ nguyên
     ========================================================
 ]]
 
@@ -37,7 +37,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V22.3"
+local VERSION = "V22.4"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -118,7 +118,7 @@ end
 loadConfig()
 
 -- ========================================================
--- ISLAND DATA
+-- ISLAND DATA (đã fix vị trí Y âm cho Underwater City)
 -- ========================================================
 local Sea1Islands = {
     ["1. Starter Island"]   = CFrame.new(979.8, 16.5, 1429.0),
@@ -533,7 +533,7 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 -- ========================================================
--- ESP BOX KHỚP SKELETON (LOGIC V20)
+-- ESP BOX KHỚP SKELETON
 -- ========================================================
 local BODY_PART_NAMES = {
     "Head", "Torso", "UpperTorso", "LowerTorso",
@@ -932,130 +932,174 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- AIM & CAMERA LOCK (LOGIC V16.4 - BÁM NHÂN VẬT)
+-- AIMBOT & CAMERA LOCK (FIXED V22.4)
 -- ========================================================
-local aimLockTarget = nil
-local aimLockUntil  = 0
+local camLockTarget = nil
+local camLockLast   = 0
+local aimLastFire   = 0
+local lastCamLook   = nil
 
-local function findNearestPlayer()
-    local best, bestDist = nil, math.huge
-    local myRoot = getRoot(LocalPlayer)
-    local camPos = Camera.CFrame.Position
-
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            local aimPt = getESPCameraAimPoint(p) or getAimPoint(p)
-            if hum and hum.Health > 0 and aimPt then
-                local passFilter = true
-                local lvl = getLevel(p)
-                if Config.LevelFilter and lvl > 0 then
-                    passFilter = (lvl >= Config.MinLevel and lvl <= Config.MaxLevel)
-                end
-                if passFilter and Config.RequirePvP then
-                    passFilter = isPlayerInPvP(p)
-                end
-                if passFilter then
-                    local myPos = myRoot and myRoot.Position or camPos
-                    local dist = (aimPt - myPos).Magnitude
-                    if isInFOV(aimPt) and dist < bestDist then
-                        best, bestDist = p, dist
-                    end
-                end
-            end
-        end
-    end
-    return best, bestDist
-end
-
-local function snapAimToTarget(target, lock)
-    if not target then return nil end
-    local myRoot = getRoot(LocalPlayer)
-    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
-    if not myRoot or not aimPt then return nil end
-
-    local savedCam = Camera.CFrame
-    local flatPos = Vector3.new(aimPt.X, myRoot.Position.Y, aimPt.Z)
-    myRoot.CFrame = CFrame.lookAt(myRoot.Position, flatPos)
-    Camera.CFrame = savedCam
-
-    if lock then
-        aimLockTarget = target
-        aimLockUntil  = os.clock() + Config.AimLockDuration
-    end
-    return aimPt
-end
-
-local function clickTarget(target)
-    if not target then return end
-    if not VirtualInputManager then return end
-    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
-    if not aimPt then return end
-    local sp, on = Camera:WorldToViewportPoint(aimPt)
-    if sp.Z <= 0 then return end
-    pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
-        task.wait(0.05)
-        VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
-    end)
-end
-
-local function silentAimFire()
-    if not Config.SilentAimEnabled then return end
-    local target = findNearestPlayer()
-    if not target then return end
-    local aimPt = snapAimToTarget(target, true)
-    if aimPt then
-        clickTarget(target)
-    end
-end
-
-RunService.Heartbeat:Connect(function()
-    if os.clock() < aimLockUntil and aimLockTarget then
-        local char = aimLockTarget.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum and hum.Health > 0 and (not Config.RequirePvP or isPlayerInPvP(aimLockTarget)) then
-            snapAimToTarget(aimLockTarget, false)
-        else
-            aimLockTarget = nil
-        end
-    end
-end)
-
--- 🔥 CAMERA LOCK: Logic V16.4 nhưng thêm check 1 đảo + nhả khi giữ màn hình
-local function findClosestTargetForCamera()
-    local best, bestDist = nil, math.huge
+-- Tìm target cho aimbot/camera
+local function findBestTarget(forCamera)
+    local best, bestScore = nil, math.huge
     local myRoot = getRoot(LocalPlayer)
     if not myRoot then return nil end
 
+    local myPos = myRoot.Position
+    local myIsland = getIslandName(LocalPlayer)
+    local camPos = Camera.CFrame.Position
+    local camLook = Camera.CFrame.LookVector
+    local maxDist = forCamera and Config.CameraLockRange or 2000
+
     for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and p.Character then
-            local hum = p.Character:FindFirstChildOfClass("Humanoid")
-            local aimPt = getESPCameraAimPoint(p) or getAimPoint(p)
-            if hum and hum.Health > 0 and aimPt then
-                if not Config.RequirePvP or isPlayerInPvP(p) then
-                    local dist = (aimPt - myRoot.Position).Magnitude
-                    if dist <= Config.CameraLockRange and isInFOV(aimPt) and dist < bestDist then
-                        best, bestDist = p, dist
-                    end
-                end
+        if p == LocalPlayer then continue end
+        local char = p.Character
+        if not char then continue end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then continue end
+
+        -- Filter PvP
+        if Config.RequirePvP and not isPlayerInPvP(p) then continue end
+
+        -- Filter Level
+        local lvl = getLevel(p)
+        if Config.LevelFilter and lvl > 0 then
+            if lvl < Config.MinLevel or lvl > Config.MaxLevel then continue end
+        end
+
+        -- Filter 1 đảo cho camera lock
+        if forCamera then
+            local targetIsland = getIslandName(p)
+            if myIsland ~= "" and targetIsland ~= "" and myIsland ~= targetIsland then
+                continue
             end
+        end
+
+        -- Điểm aim chuẩn
+        local aimPt = getESPCameraAimPoint(p) or getAimPoint(p)
+        if not aimPt then continue end
+
+        local dist = (aimPt - myPos).Magnitude
+        if dist > maxDist then continue end
+
+        -- FOV check
+        local toTarget = aimPt - camPos
+        if toTarget.Magnitude < 0.1 then continue end
+        local dot = camLook:Dot(toTarget.Unit)
+        local angle = math.deg(math.acos(math.clamp(dot, -1, 1)))
+        if angle > Config.AimbotFOV / 2 then continue end
+
+        -- Score: ưu tiên gần + góc nhỏ (aimbot xịn)
+        local score = dist * 0.5 + angle * 8
+        if score < bestScore then
+            best, bestScore = p, score
         end
     end
     return best
 end
 
-RunService.RenderStepped:Connect(function()
-    if not Config.CameraLockEnabled then return end
-    if screenHeld then return end
-    if not LocalPlayer.Character then return end
-    local target = findClosestTargetForCamera()
+-- Aim silent: dùng mousemove + click (KHÔNG xoay root)
+local function aimAtTargetSilent(target, doClick)
     if not target then return end
     local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
     if not aimPt then return end
+
+    local sp, onScreen = Camera:WorldToViewportPoint(aimPt)
+    if sp.Z <= 0 then return end
+
+    if VirtualInputManager and UserInputService.MouseEnabled then
+        pcall(function()
+            VirtualInputManager:SendMouseMotionEvent(sp.X, sp.Y)
+        end)
+    end
+
+    if doClick and VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+            task.wait(0.04)
+            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+        end)
+    end
+end
+
+local function silentAimFire()
+    if not Config.SilentAimEnabled then return end
+    local now = tick()
+    if now - aimLastFire < 0.08 then return end
+    aimLastFire = now
+
+    local target = findBestTarget(false)
+    if target then
+        aimAtTargetSilent(target, true)
+    end
+end
+
+-- CAMERA LOCK: BindToRenderStep + lerp theo dt (mượt như aimbot nổi tiếng)
+local function updateCameraLock(dt)
+    if not Config.CameraLockEnabled then
+        camLockTarget = nil
+        return
+    end
+    if screenHeld or activeTouches > 0 then
+        camLockTarget = nil
+        lastCamLook = nil
+        return
+    end
+    local char = LocalPlayer.Character
+    if not char then return end
+
+    -- Detect user xoay camera thủ công: nếu look vector thay đổi đột ngột → nhả
+    if lastCamLook then
+        local deltaLook = (Camera.CFrame.LookVector - lastCamLook).Magnitude
+        if deltaLook > 0.25 then
+            -- user vừa xoay → nhả tạm 0.3s
+            camLockTarget = nil
+            lastCamLook = Camera.CFrame.LookVector
+            return
+        end
+    end
+    lastCamLook = Camera.CFrame.LookVector
+
+    -- Refresh target mỗi 0.1s
+    local now = tick()
+    local refresh = false
+    if not camLockTarget or (now - camLockLast > 0.1) then
+        refresh = true
+    else
+        local c = camLockTarget.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        if not h or h.Health <= 0 then refresh = true end
+    end
+
+    if refresh then
+        camLockTarget = findBestTarget(true)
+        camLockLast = now
+    end
+
+    if not camLockTarget then return end
+
+    local aimPt = getESPCameraAimPoint(camLockTarget) or getAimPoint(camLockTarget)
+    if not aimPt then
+        camLockTarget = nil
+        return
+    end
+
     local camPos = Camera.CFrame.Position
-    local lookAt = CFrame.lookAt(camPos, aimPt)
-    Camera.CFrame = Camera.CFrame:Lerp(lookAt, 0.25)
+    local dist = (aimPt - camPos).Magnitude
+    if dist < 2 then return end
+
+    local targetCF = CFrame.lookAt(camPos, aimPt)
+    -- Chuẩn hóa smooth theo FPS
+    local smooth = math.clamp(Config.CameraSmooth * dt * 60, 0.02, 0.6)
+    Camera.CFrame = Camera.CFrame:Lerp(targetCF, smooth)
+end
+
+-- Bind vào RenderStepped riêng cho camera
+pcall(function()
+    RunService:UnbindFromRenderStep("NGPHU_CamLock")
+end)
+RunService:BindToRenderStep("NGPHU_CamLock", Enum.RenderPriority.Camera.Value + 1, function(dt)
+    pcall(updateCameraLock, dt)
 end)
 
 -- ========================================================
@@ -1127,28 +1171,55 @@ if LocalPlayer.Character then
 end
 
 -- ========================================================
--- TELEPORT
+-- TELEPORT (FIXED - 3 lần TP + skipLift cho đảo Y âm)
 -- ========================================================
-local function teleportCF(cf)
+local function teleportCF(cf, skipLift)
     local char = LocalPlayer.Character
     if not char then return end
     local root = char:FindFirstChild("HumanoidRootPart")
     local hum  = char:FindFirstChildOfClass("Humanoid")
     if not root then return end
-    local targetCF = CFrame.new(cf.Position + Vector3.new(0, 5, 0))
-    pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+
+    local lift = skipLift and 0 or 5
+    local targetCF = CFrame.new(cf.Position + Vector3.new(0, lift, 0))
+
+    -- Reset velocity trước khi TP
+    pcall(function()
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end)
     pcall(function() root.Velocity = Vector3.zero end)
-    root.CFrame = targetCF
-    if hum then pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end) end
+
+    -- TP lần 1
+    pcall(function() root.CFrame = targetCF end)
+
+    -- TP lần 2 sau 0.1s (chống rubber-band)
     task.delay(0.1, function()
         local c = LocalPlayer.Character
         local r = c and c:FindFirstChild("HumanoidRootPart")
         if r then
-            pcall(function() r.AssemblyLinearVelocity = Vector3.zero end)
-            pcall(function() r.Velocity = Vector3.zero end)
-            r.CFrame = targetCF
+            pcall(function()
+                r.AssemblyLinearVelocity = Vector3.zero
+                r.AssemblyAngularVelocity = Vector3.zero
+            end)
+            pcall(function() r.CFrame = targetCF end)
         end
     end)
+
+    -- TP lần 3 sau 0.25s (chống lag)
+    task.delay(0.25, function()
+        local c = LocalPlayer.Character
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if r then
+            pcall(function() r.CFrame = targetCF end)
+        end
+    end)
+
+    if hum then
+        pcall(function()
+            hum:ChangeState(Enum.HumanoidStateType.Landed)
+        end)
+    end
 end
 
 local function invokeSea(remoteName)
@@ -1589,7 +1660,8 @@ local function buildUI()
         for _, name in ipairs(sea1) do
             local cf = Sea1Islands[name]
             addTPItem("🏝️ " .. name, Color3.fromRGB(40, 40, 50), function()
-                teleportCF(cf)
+                local skip = (name == "11. Underwater City")
+                teleportCF(cf, skip)
                 print("[NGPHU HUB TP] -> " .. name)
             end)
         end
@@ -1599,7 +1671,7 @@ local function buildUI()
         table.sort(sea2)
         for _, name in ipairs(sea2) do
             local cf = Sea2Islands[name]
-            addTPItem("🏝️ " .. name, Color3.fromRGB(40, 40, 50), function() teleportCF(cf) end)
+            addTPItem("🏝️ " .. name, Color3.fromRGB(40, 40, 50), function() teleportCF(cf, false) end)
         end
         addLabel("── SEA 3 ──")
         local sea3 = {}
@@ -1607,7 +1679,7 @@ local function buildUI()
         table.sort(sea3)
         for _, name in ipairs(sea3) do
             local cf = Sea3Islands[name]
-            addTPItem("🏝️ " .. name, Color3.fromRGB(40, 40, 50), function() teleportCF(cf) end)
+            addTPItem("🏝️ " .. name, Color3.fromRGB(40, 40, 50), function() teleportCF(cf, false) end)
         end
         addLabel("── ĐÓNG ──", Color3.fromRGB(255, 100, 100))
         addTPItem("❌ ĐÓNG TELEPORT", Color3.fromRGB(160, 45, 45), function()
@@ -1623,5 +1695,6 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Camera Lock giống V16.4: bám nhân vật, trong 1 đảo & FOV")
-print("   - Nhả camera khi giữ màn hình")
+print("   - Camera Lock: lerp mượt theo dt, nhả khi user xoay")
+print("   - Aimbot: mousemove + click, không xoay root")
+print("   - Teleport: 3 lần TP + skipLift cho Underwater City")
