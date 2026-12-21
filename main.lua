@@ -1,14 +1,14 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V24.2 - M1 BOTTOM-CENTER + FULL FEATURES
+    🛠️ NGPHU HUB V24.5 - BLOX FRUITS QUEST LOGIC + MAGIC ELF + KHO ĐỒ
     ========================================================
-    - Vị trí nhấn M1: DƯỚI PHÍA GIỮA màn hình (x=50%, y=88%)
-    - Xoá Fast Attack & No Cooldown
-    - Auto Rương, Auto Farm Boss, Auto Nâng Điểm, Anti AFK, Shop
-    - Farm Candy: Mua Reroll Tộc, X2 EXP, Auto Random Candy
-    - Farm Level: TP Quest NPC -> click nhận quest -> bay trên đầu quái
-    - Teleport thêm Kho Chứa Vũ Khí
-    - ESP All (bỏ ESP Only FOV)
+    - Quest Logic chuẩn Blox Fruits: StartQuest / AbandonQuest
+    - Bảng Quest theo từng đảo (Bandit -> Cyborg/Galley)
+    - Tự TP QuestGiver NPC -> nhận quest -> bay trên quái (+14) -> hitbox to
+    - Lv 750: vẫn farm quái Lv 650 ở Đài Phun Nước
+    - Kho Đồ: tự tìm object "Kho đồ" -> TP -> tự mở
+    - Magic Elf: tự tìm NPC -> TP -> click Reroll/Random Candy
+    - M1 ẩn chuột: góc trái tràn mép màn hình (x=6, y=50%)
     ========================================================
 ]]
 
@@ -40,7 +40,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V24.2"
+local VERSION = "V24.5"
 local CFG_FILE = "NGPHU_HUB_V24.cfg"
 
 -- ========================================================
@@ -92,6 +92,7 @@ local Config = {
 
     -- MISC
     AutoHitboxFarm    = true,
+    HitboxExpandSize  = 12,
 
     ESP_BoxScale   = 1.0,
     ESP_LiftScale  = 0.0,
@@ -121,23 +122,23 @@ local function saveConfig()
 end
 
 -- ========================================================
--- SEA 1 (13 ĐẢO + KHO VŨ KHÍ)
+-- SEA 1 + BẢNG QUEST CHUẨN BLOX FRUITS
 -- ========================================================
 local Sea1Islands = {
-    { idx = 1,  name = "Đảo Khởi Đầu",        minLv = 5,   maxLv = 5,   fallback = Vector3.new(979.8, 16.5, 1429.0),  heightOffset = 5  },
-    { idx = 2,  name = "Rừng Rậm (Jungle)",   minLv = 14,  maxLv = 25,  fallback = Vector3.new(-1612.8, 36.9, 149.1),  heightOffset = 5  },
-    { idx = 3,  name = "Làng Hải Tặc",        minLv = 35,  maxLv = 100, fallback = Vector3.new(-1181.3, 4.8, 3803.5),  heightOffset = 5  },
-    { idx = 4,  name = "Sa Mạc (Desert)",     minLv = 60,  maxLv = 75,  fallback = Vector3.new(-1404.4, 45.5, 4775.5), heightOffset = 5  },
-    { idx = 5,  name = "Làng Băng (Frozen)",  minLv = 90,  maxLv = 110, fallback = Vector3.new(1154.7, 76.2, -1319.9), heightOffset = 5  },
-    { idx = 6,  name = "Pháo Đài Hải Quân",   minLv = 120, maxLv = 130, fallback = Vector3.new(-5041.9, 47.2, -8076.6),heightOffset = 5  },
-    { idx = 7,  name = "Đảo Trời (Skylands)", minLv = 150, maxLv = 175, fallback = Vector3.new(-4619.5, 199.1, -1941.2),heightOffset = 15 },
-    { idx = 8,  name = "Đấu Trường (Colosseum)", minLv = 250, maxLv = 275, fallback = Vector3.new(-1417.4, 212.4, -2885.3), heightOffset = 5 },
-    { idx = 9,  name = "Làng Dung Nham",      minLv = 300, maxLv = 350, fallback = Vector3.new(-5215.6, 33.2, -4473.8), heightOffset = 5 },
-    { idx = 10, name = "Thành Phố Dưới Biển", minLv = 375, maxLv = 425, fallback = Vector3.new(6098.2, -1439.5, -1682.5), heightOffset = 15 },
-    { idx = 11, name = "Đảo Trời Trên Cao",   minLv = 450, maxLv = 575, fallback = Vector3.new(-4619.5, 400.0, -1941.2), heightOffset = 35 },
-    { idx = 12, name = "Thành Phố Đài Phun Nước", minLv = 625, maxLv = 675, fallback = Vector3.new(5242.0, 35.2, 4045.3), heightOffset = 5 },
-    { idx = 13, name = "Thị Trấn Giữa",       minLv = 0,   maxLv = 0,   fallback = Vector3.new(-690.3, 15.1, 1582.2), heightOffset = 10 },
-    { idx = 14, name = "Kho Chứa Vũ Khí",     minLv = 0,   maxLv = 0,   fallback = Vector3.new(-675.0, 20.0, 1650.0), heightOffset = 5  },
+    { idx = 1,  name = "Đảo Khởi Đầu",        minLv = 5,   maxLv = 5,   quest = "Bandit",          questLv = 0,   fallback = Vector3.new(979.8, 16.5, 1429.0),  heightOffset = 5  },
+    { idx = 2,  name = "Rừng Rậm (Jungle)",   minLv = 14,  maxLv = 25,  quest = "Monkey",          questLv = 0,   fallback = Vector3.new(-1612.8, 36.9, 149.1),  heightOffset = 5  },
+    { idx = 3,  name = "Làng Hải Tặc",        minLv = 35,  maxLv = 100, quest = "Pirate",          questLv = 30,  fallback = Vector3.new(-1181.3, 4.8, 3803.5),  heightOffset = 5  },
+    { idx = 4,  name = "Sa Mạc (Desert)",     minLv = 60,  maxLv = 75,  quest = "Desert Bandit",   questLv = 55,  fallback = Vector3.new(-1404.4, 45.5, 4775.5), heightOffset = 5  },
+    { idx = 5,  name = "Làng Băng (Frozen)",  minLv = 90,  maxLv = 110, quest = "Snow Bandit",     questLv = 85,  fallback = Vector3.new(1154.7, 76.2, -1319.9), heightOffset = 5  },
+    { idx = 6,  name = "Pháo Đài Hải Quân",   minLv = 120, maxLv = 130, quest = "Chief Petty Officer", questLv = 115, fallback = Vector3.new(-5041.9, 47.2, -8076.6),heightOffset = 5  },
+    { idx = 7,  name = "Đảo Trời (Skylands)", minLv = 150, maxLv = 175, quest = "Sky Bandit",      questLv = 145, fallback = Vector3.new(-4619.5, 199.1, -1941.2),heightOffset = 15 },
+    { idx = 8,  name = "Đấu Trường (Colosseum)", minLv = 250, maxLv = 275, quest = "Toga Warrior", questLv = 245, fallback = Vector3.new(-1417.4, 212.4, -2885.3), heightOffset = 5 },
+    { idx = 9,  name = "Làng Dung Nham",      minLv = 300, maxLv = 350, quest = "Military Soldier", questLv = 295, fallback = Vector3.new(-5215.6, 33.2, -4473.8), heightOffset = 5 },
+    { idx = 10, name = "Thành Phố Dưới Biển", minLv = 375, maxLv = 425, quest = "Fishman Warrior", questLv = 370, fallback = Vector3.new(6098.2, -1439.5, -1682.5), heightOffset = 15 },
+    { idx = 11, name = "Đảo Trời Trên Cao",   minLv = 450, maxLv = 575, quest = "God's Guard",     questLv = 445, fallback = Vector3.new(-4619.5, 400.0, -1941.2), heightOffset = 35 },
+    { idx = 12, name = "Thành Phố Đài Phun Nước", minLv = 625, maxLv = 675, quest = "Galley Pirate", questLv = 620, fallback = Vector3.new(5242.0, 35.2, 4045.3), heightOffset = 5 },
+    { idx = 13, name = "Thị Trấn Giữa",       minLv = 0,   maxLv = 0,   quest = nil,               questLv = 0,   fallback = Vector3.new(-690.3, 15.1, 1582.2), heightOffset = 10 },
+    { idx = 14, name = "Kho Đồ (Tự Mở)",      minLv = 0,   maxLv = 0,   quest = nil,               questLv = 0,   fallback = Vector3.new(-675.0, 20.0, 1650.0), heightOffset = 5  },
 }
 
 local AllIslands = {}
@@ -1209,15 +1210,15 @@ local function equipWeaponOfType(weaponType)
 end
 
 -- ========================================================
--- M1 CLICK Ở DƯỚI PHÍA GIỮA MÀN HÌNH
+-- M1 CLICK Ở GÓC TRÁI TRÀN MÉP MÀN HÌNH
 -- ========================================================
-local function clickBottomCenterM1()
+local function clickLeftEdgeM1()
     if not VirtualInputManager then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
-    -- Dưới phía giữa màn hình (x=50%, y=88%)
-    local x = vp.X * 0.50
-    local y = vp.Y * 0.88
+    -- Góc trái tràn ngoài mép màn hình (x=6, y=50%)
+    local x = 6
+    local y = vp.Y * 0.50
     pcall(function()
         VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
         VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
@@ -1237,19 +1238,19 @@ local function performAttack()
     local wType = Config.WeaponType
     if current then wType = classifyTool(current) end
     if wType == "Sword" then
-        clickBottomCenterM1()
+        clickLeftEdgeM1()
     elseif wType == "Melee" then
-        clickBottomCenterM1()
+        clickLeftEdgeM1()
         pressAttackKey()
     elseif wType == "Fruit" then
         pressAttackKey()
     else
-        clickBottomCenterM1()
+        clickLeftEdgeM1()
     end
 end
 
 -- ========================================================
--- QUEST GIVER NPC LOGIC
+-- QUEST GIVER NPC LOGIC (CHUẨN BLOX FRUITS)
 -- ========================================================
 local function isQuestGiverNPC(model)
     local name = string.lower(model.Name)
@@ -1283,7 +1284,7 @@ local function findQuestGiverNPC(islandInfo)
                 local pos = getNPCPos(obj)
                 if pos then
                     local dIsland = (pos - islandInfo.fallback).Magnitude
-                    if dIsland < 300 and dIsland < bestDist then
+                    if dIsland < 400 and dIsland < bestDist then
                         bestNPC, bestDist = obj, dIsland
                     end
                 end
@@ -1291,6 +1292,24 @@ local function findQuestGiverNPC(islandInfo)
         end
     end
     return bestNPC
+end
+
+local function startQuestBloxFruits(islandInfo)
+    -- Gọi remote chuẩn Blox Fruits
+    local questName = islandInfo.quest
+    local questLv = islandInfo.questLv or 0
+    if not questName then return false end
+    local ok = pcall(function()
+        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+        local commF = remotes and remotes:FindFirstChild("CommF_")
+        if commF then
+            commF:InvokeServer("AbandonQuest")
+            task.wait(0.2)
+            commF:InvokeServer("StartQuest", questName, questLv)
+            return true
+        end
+    end)
+    return ok
 end
 
 local function clickAcceptQuestButton()
@@ -1322,20 +1341,77 @@ local function clickAcceptQuestButton()
 end
 
 -- ========================================================
--- AUTO CHEST
+-- MAGIC ELF (REROLL TỘC / RANDOM CANDY / X2 EXP)
+-- ========================================================
+local function isMagicElf(obj)
+    local n = string.lower(obj.Name)
+    return n:find("magic elf") or n:find("blox fruit dealer's cousin")
+        or n:find("reroll") or n:find("random")
+end
+
+local function findMagicElf()
+    local containers = {}
+    for _, name in ipairs({"NPCs", "Quests", "Interactables"}) do
+        local f = Workspace:FindFirstChild(name)
+        if f then table.insert(containers, f) end
+    end
+    if #containers == 0 then table.insert(containers, Workspace) end
+
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetChildren()) do
+            if obj:FindFirstChildOfClass("Humanoid") and isMagicElf(obj) then
+                return obj
+            end
+        end
+    end
+    return nil
+end
+
+-- ========================================================
+-- KHO ĐỒ (TỰ MỞ)
+-- ========================================================
+local function findKhoDo()
+    local containers = {}
+    for _, name in ipairs({"NPCs", "Interactables", "Chests"}) do
+        local f = Workspace:FindFirstChild(name)
+        if f then table.insert(containers, f) end
+    end
+    if #containers == 0 then table.insert(containers, Workspace) end
+
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetChildren()) do
+            local n = string.lower(obj.Name)
+            if n:find("kho") or n:find("storage") or n:find("warehouse") or n:find("inventory") then
+                return obj
+            end
+            -- Kiểm tra text bên trong
+            for _, d in ipairs(obj:GetDescendants()) do
+                if d:IsA("TextLabel") or d:IsA("BillboardGui") then
+                    local t = string.lower(tostring(d.Text or ""))
+                    if t:find("kho đồ") or t:find("nhấp vào để tương tác") then
+                        return obj
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- ========================================================
+-- AUTO CHEST / BOSS
 -- ========================================================
 local function isChest(obj)
     local n = string.lower(obj.Name)
-    return n:find("chest") or n:find("rương") or n:find("treasure") or n:find("box")
+    return n:find("chest") or n:find("rương") or n:find("treasure")
 end
 
 local function findNearestChest()
     local myRoot = getRoot(LocalPlayer)
     if not myRoot then return nil end
     local myPos = myRoot.Position
-
     local containers = {}
-    for _, name in ipairs({"Chests", "Chest", "Items", "Workspace"}) do
+    for _, name in ipairs({"Chests", "Chest", "Items"}) do
         local f = Workspace:FindFirstChild(name)
         if f then table.insert(containers, f) end
     end
@@ -1359,9 +1435,6 @@ local function findNearestChest()
     return best
 end
 
--- ========================================================
--- AUTO BOSS
--- ========================================================
 local function isBossNPC(obj)
     local n = string.lower(obj.Name)
     return n:find("boss") or n:find("king") or n:find("admiral")
@@ -1374,7 +1447,6 @@ local function findNearestBoss()
     local myRoot = getRoot(LocalPlayer)
     if not myRoot then return nil end
     local myPos = myRoot.Position
-
     local containers = {}
     for _, name in ipairs({"NPCs", "Enemies", "Bosses", "Mobs", "Monsters"}) do
         local f = Workspace:FindFirstChild(name)
@@ -1414,7 +1486,27 @@ local function buyStat(statName)
 end
 
 -- ========================================================
--- AUTO FARM CANDY + MAX LEVEL
+-- AUTO HITBOX FARM
+-- ========================================================
+local function expandHitbox(model)
+    if not model then return end
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return end
+    local size = Config.HitboxExpandSize or 12
+    for _, partName in ipairs({"Head", "UpperTorso", "Torso", "HumanoidRootPart"}) do
+        local p = model:FindFirstChild(partName)
+        if p and p:IsA("BasePart") then
+            pcall(function()
+                p.Size = Vector3.new(size, size, size)
+                p.Transparency = 0.8
+                p.CanCollide = false
+            end)
+        end
+    end
+end
+
+-- ========================================================
+-- MAIN FARM LOOPS
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
@@ -1433,7 +1525,6 @@ local function scanFarmNPCsNearMe(radius, minLv, maxLv)
     local myRoot = getRoot(LocalPlayer)
     if not myRoot then return results end
     local myPos = myRoot.Position
-
     local containers = {}
     for _, name in ipairs({"NPCs", "Enemies", "Mobs", "Monsters", "Quests"}) do
         local f = Workspace:FindFirstChild(name)
@@ -1444,7 +1535,7 @@ local function scanFarmNPCsNearMe(radius, minLv, maxLv)
     for _, container in ipairs(containers) do
         for _, obj in ipairs(container:GetChildren()) do
             local hum = obj:FindFirstChildOfClass("Humanoid")
-            if hum and hum.Health > 0 and not isQuestGiverNPC(obj) and not isBossNPC(obj) then
+            if hum and hum.Health > 0 and not isQuestGiverNPC(obj) and not isMagicElf(obj) then
                 local pos = getNPCPos(obj)
                 if pos then
                     local dist = (pos - myPos).Magnitude
@@ -1470,15 +1561,21 @@ local function updateAutoFarmMaxLevel()
     questLastAction = now
 
     local playerLv = getLevel(LocalPlayer)
-    if playerLv >= 750 then
-        questPhase = "idle"
-        return
-    end
-
+    -- Lv 750 vẫn farm tiếp Galley Pirate Lv 625-675
     local targetIsland = nil
-    for _, isl in ipairs(Sea1Islands) do
-        if isl.minLv > 0 and playerLv + 25 >= isl.minLv then
-            targetIsland = isl
+    if playerLv >= 750 then
+        -- Farm quái Lv 650 ở Đài Phun Nước
+        for _, isl in ipairs(Sea1Islands) do
+            if isl.idx == 12 then
+                targetIsland = isl
+                break
+            end
+        end
+    else
+        for _, isl in ipairs(Sea1Islands) do
+            if isl.minLv > 0 and playerLv + 25 >= isl.minLv then
+                targetIsland = isl
+            end
         end
     end
     if not targetIsland then return end
@@ -1509,13 +1606,10 @@ local function updateAutoFarmMaxLevel()
 
     if questPhase == "accept" then
         if now - questLastAccept > 1 then
-            pcall(function()
-                local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-                local commF = remotes and remotes:FindFirstChild("CommF_")
-                if commF then commF:InvokeServer("AcceptQuest") end
-            end)
+            -- Gọi remote chuẩn Blox Fruits
+            startQuestBloxFruits(targetIsland)
             clickAcceptQuestButton()
-            -- Click vào NPC Quest để mở bảng nhiệm vụ
+            -- Click vào NPC Quest
             local qNPC = findQuestGiverNPC(targetIsland)
             if qNPC and VirtualInputManager then
                 local pos = getNPCPos(qNPC)
@@ -1529,7 +1623,7 @@ local function updateAutoFarmMaxLevel()
                     end
                 end
             end
-            print("[Quest] Đã nhận nhiệm vụ tại " .. targetIsland.name)
+            print("[Quest] Đã nhận nhiệm vụ tại " .. targetIsland.name .. " (" .. tostring(targetIsland.quest) .. ")")
             questPhase = "farming"
             questLastAccept = now
         end
@@ -1544,16 +1638,12 @@ local function updateAutoFarmMaxLevel()
     end
 end
 
--- ========================================================
--- MAIN LOOPS
--- ========================================================
 -- Auto Chest Loop
 task.spawn(function()
     while true do
         task.wait(0.3)
         if not Config.AutoChest then continue end
         if not LocalPlayer.Character then continue end
-
         local chest = findNearestChest()
         if chest then
             local pos = getNPCPos(chest)
@@ -1563,16 +1653,13 @@ task.spawn(function()
                 local dist = myRoot and (pos - myRoot.Position).Magnitude or math.huge
                 if dist > 8 then
                     teleportToPosition(pos + Vector3.new(0, 5, 0))
-                else
-                    -- Click để mở rương
-                    if VirtualInputManager then
-                        local sp = Camera:WorldToViewportPoint(pos)
-                        if sp.Z > 0 then
-                            pcall(function()
-                                VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
-                                VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
-                            end)
-                        end
+                elseif VirtualInputManager then
+                    local sp = Camera:WorldToViewportPoint(pos)
+                    if sp.Z > 0 then
+                        pcall(function()
+                            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+                            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+                        end)
                     end
                 end
             end
@@ -1586,20 +1673,18 @@ task.spawn(function()
         task.wait(0.3)
         if not Config.AutoBoss then continue end
         if not LocalPlayer.Character then continue end
-
         local boss = findNearestBoss()
         if boss then
             local hum = boss:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
                 local pos = getNPCPos(boss)
                 if pos then
+                    if Config.AutoHitboxFarm then expandHitbox(boss) end
                     local myRoot = getRoot(LocalPlayer)
                     local dist = myRoot and (pos - myRoot.Position).Magnitude or math.huge
-                    -- Bay trên đầu boss + 22
                     if dist > 12 then
-                        teleportToPosition(pos + Vector3.new(0, 22, 0))
+                        teleportToPosition(pos + Vector3.new(0, 14, 0))
                     else
-                        -- Đánh từ trên cao
                         if Config.AutoEquipWeapon then
                             equipWeaponOfType(Config.WeaponType)
                         end
@@ -1617,7 +1702,6 @@ task.spawn(function()
         task.wait(1)
         if not Config.AutoStatsEnabled then continue end
         if not LocalPlayer.Character then continue end
-
         if Config.StatMelee then buyStat("Melee") end
         if Config.StatSword then buyStat("Sword") end
         if Config.StatDefense then buyStat("Defense") end
@@ -1640,27 +1724,85 @@ task.spawn(function()
     end
 end)
 
--- Auto Buy Race Reroll / X2 EXP / Random Candy Loop
+-- Auto Reroll / X2 EXP / Random Candy qua NPC
 task.spawn(function()
     while true do
-        task.wait(2)
+        task.wait(3)
+        if not Config.BuyRaceReroll and not Config.BuyX2Exp and not Config.AutoRandomCandy then
+            continue
+        end
         if not LocalPlayer.Character then continue end
-        pcall(function()
-            local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-            local commF = remotes and remotes:FindFirstChild("CommF_")
-            if not commF then return end
-            if Config.BuyRaceReroll then
-                commF:InvokeServer("BlackbeardReward", "Race Reroll", "1")
-                commF:InvokeServer("BlackbeardReward", "Race Reroll", "2")
+
+        local elf = findMagicElf()
+        if elf then
+            local pos = getNPCPos(elf)
+            if pos then
+                local myRoot = getRoot(LocalPlayer)
+                local dist = myRoot and (pos - myRoot.Position).Magnitude or math.huge
+                if dist > 10 then
+                    teleportToPosition(pos + Vector3.new(0, 5, 0))
+                    task.wait(0.4)
+                end
+                -- Click NPC Magic Elf để mở bảng
+                if VirtualInputManager then
+                    local sp = Camera:WorldToViewportPoint(pos)
+                    if sp.Z > 0 then
+                        pcall(function()
+                            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+                            VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+                        end)
+                    end
+                end
+                task.wait(0.3)
+                -- Tự chọn các nút tương ứng
+                local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                if pg then
+                    for _, d in ipairs(pg:GetDescendants()) do
+                        if d:IsA("TextButton") or d:IsA("TextLabel") then
+                            local t = string.lower(tostring(d.Text or ""))
+                            local clickIt = false
+                            if Config.BuyRaceReroll and (t:find("thông số hoàn tiền") or t:find("reroll race") or t:find("làm lại cuộc đua")) then
+                                clickIt = true
+                            end
+                            if Config.BuyX2Exp and (t:find("2x exp") or t:find("x2 exp")) then
+                                clickIt = true
+                            end
+                            if Config.AutoRandomCandy and (t:find("random") or t:find("ngẫu nhiên")) then
+                                clickIt = true
+                            end
+                            if clickIt and VirtualInputManager then
+                                local absPos = d.AbsolutePosition
+                                local absSize = d.AbsoluteSize
+                                local x = absPos.X + absSize.X / 2
+                                local y = absPos.Y + absSize.Y / 2
+                                pcall(function()
+                                    VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+                                    VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+                                end)
+                            end
+                        end
+                    end
+                end
             end
-            if Config.BuyX2Exp then
-                commF:InvokeServer("BlackbeardReward", "ExpBoost", "1")
-                commF:InvokeServer("BlackbeardReward", "ExpBoost", "2")
-            end
-            if Config.AutoRandomCandy then
-                commF:InvokeServer("RandomCandy")
-            end
-        end)
+        else
+            -- Fallback: gọi remote nếu không tìm thấy NPC
+            pcall(function()
+                local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+                local commF = remotes and remotes:FindFirstChild("CommF_")
+                if not commF then return end
+                if Config.BuyRaceReroll then
+                    commF:InvokeServer("BlackbeardReward", "Race Reroll", "1")
+                    commF:InvokeServer("BlackbeardReward", "Race Reroll", "2")
+                end
+                if Config.BuyX2Exp then
+                    commF:InvokeServer("BlackbeardReward", "ExpBoost", "1")
+                    commF:InvokeServer("BlackbeardReward", "ExpBoost", "2")
+                end
+                if Config.AutoRandomCandy then
+                    commF:InvokeServer("RandomCandy")
+                end
+            end)
+        end
     end
 end)
 
@@ -1683,8 +1825,13 @@ task.spawn(function()
         local maxLv = Config.CandyMaxLevel
         if Config.AutoFarmMaxLv then
             local playerLv = getLevel(LocalPlayer)
-            minLv = math.max(1, playerLv - 5)
-            maxLv = playerLv + 30
+            if playerLv >= 750 then
+                minLv = 620
+                maxLv = 680
+            else
+                minLv = math.max(1, playerLv - 5)
+                maxLv = playerLv + 30
+            end
         end
 
         if not farmTarget or not farmTarget.model
@@ -1714,15 +1861,16 @@ task.spawn(function()
         if farmTarget and farmTarget.model and farmTarget.model.Parent then
             local hum = farmTarget.model:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
+                if Config.AutoHitboxFarm then expandHitbox(farmTarget.model) end
                 local myRoot = getRoot(LocalPlayer)
                 local npcPos = getNPCPos(farmTarget.model)
                 if myRoot and npcPos then
                     local dist = (npcPos - myRoot.Position).Magnitude
-                    -- Bay trên đầu quái + 22 để tránh bị đánh
+                    -- Hạ độ cao xuống +14 để vừa tầm đánh
                     if dist > 18 then
-                        teleportToPosition(npcPos + Vector3.new(0, 22, 0))
+                        teleportToPosition(npcPos + Vector3.new(0, 14, 0))
                     end
-                    if dist <= 26 and now - farmLastAttack > 0.3 then
+                    if dist <= 24 and now - farmLastAttack > 0.3 then
                         farmLastAttack = now
                         if Config.AutoEquipWeapon then
                             equipWeaponOfType(Config.WeaponType)
@@ -1736,7 +1884,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- UI V24.2
+-- UI V24.5
 -- ========================================================
 local MainPanel
 
@@ -2451,13 +2599,13 @@ local function buildUI()
     createWelcomeBanner(HomePage)
 
     createSectionHeader(HomePage, "🏴‍☠️", "Blox Fruits - Project Remastered")
-    createActionRow(HomePage, "🍬", "Mở mục Farm", "Auto Farm Candy / Max Level", function()
+    createActionRow(HomePage, "🍬", "Mở mục Farm", "Auto Farm Candy / Max Level / Quest", function()
         setTab("combat")
     end)
     createActionRow(HomePage, "🥊", "Mở mục PvP", "Camera Lock & aim", function()
         setTab("pvp")
     end)
-    createActionRow(HomePage, "🌍", "Mở mục Teleport", "13 đảo + Kho Vũ Khí", function()
+    createActionRow(HomePage, "🌍", "Mở mục Teleport", "13 đảo + Kho Đồ", function()
         setTab("move")
     end)
     createActionRow(HomePage, "⚙", "Mở mục Misc", "Auto Rương / Boss / Stats / Anti AFK / Shop", function()
@@ -2481,18 +2629,18 @@ local function buildUI()
     end)
 
     createSectionHeader(FarmPage, "🛒", "Farm - Mua Reroll / X2 EXP / Candy")
-    createToggleRow(FarmPage, "🔄", "Mua Reroll Tộc", "Tự mua Race Reroll khi có tiền", Config.BuyRaceReroll, function(v)
+    createToggleRow(FarmPage, "🔄", "Mua Reroll Tộc", "Tự tìm Magic Elf & Reroll Race", Config.BuyRaceReroll, function(v)
         Config.BuyRaceReroll = v
     end)
-    createToggleRow(FarmPage, "⭐", "X2 EXP", "Tự mua 2x EXP", Config.BuyX2Exp, function(v)
+    createToggleRow(FarmPage, "⭐", "X2 EXP", "Tự tìm Magic Elf & mua 2x EXP", Config.BuyX2Exp, function(v)
         Config.BuyX2Exp = v
     end)
-    createToggleRow(FarmPage, "🎲", "Auto Random Candy", "Tự mua random trái", Config.AutoRandomCandy, function(v)
+    createToggleRow(FarmPage, "🎲", "Auto Random Candy", "Tự tìm Magic Elf & random trái", Config.AutoRandomCandy, function(v)
         Config.AutoRandomCandy = v
     end)
 
-    createSectionHeader(FarmPage, "⚡", "Farm - Max Level (Quest Logic)")
-    createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "TP Quest NPC -> nhận quest -> bay trên quái -> lặp", Config.AutoFarmMaxLv, function(v)
+    createSectionHeader(FarmPage, "⚡", "Farm - Max Level (Quest Logic chuẩn Blox Fruits)")
+    createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "TP Quest NPC -> StartQuest -> bay trên quái -> lặp", Config.AutoFarmMaxLv, function(v)
         Config.AutoFarmMaxLv = v
         if v then
             questPhase = "idle"
@@ -2552,12 +2700,36 @@ local function buildUI()
 
     -- 4. TELEPORT
     local MovePage = createPage("move")
-    createSectionHeader(MovePage, "🌍", "Teleport Sea 1 (13 Đảo + Kho Vũ Khí)")
+    createSectionHeader(MovePage, "🌍", "Teleport Sea 1 (13 Đảo + Kho Đồ)")
     for _, item in ipairs(Sea1Islands) do
         local label = string.format("%d. %s", item.idx, item.name)
         local desc = item.minLv > 0 and string.format("Lv %d - %d", item.minLv, item.maxLv) or "Địa điểm đặc biệt"
         createActionRow(MovePage, "🏝️", label, desc, function()
-            smartTeleportToIsland(item)
+            if item.idx == 14 then
+                -- Kho Đồ: tự tìm & mở
+                local kho = findKhoDo()
+                if kho then
+                    local pos = getNPCPos(kho)
+                    if not pos and kho:IsA("BasePart") then pos = kho.Position end
+                    if pos then
+                        teleportToPosition(pos + Vector3.new(0, 5, 0))
+                        task.wait(0.4)
+                        if VirtualInputManager then
+                            local sp = Camera:WorldToViewportPoint(pos)
+                            if sp.Z > 0 then
+                                pcall(function()
+                                    VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+                                    VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+                                end)
+                            end
+                        end
+                    end
+                else
+                    smartTeleportToIsland(item)
+                end
+            else
+                smartTeleportToIsland(item)
+            end
         end)
     end
 
@@ -2618,7 +2790,7 @@ local function buildUI()
     createToggleRow(MiscPage, "🛡", "Anti AFK", "Chống bị kick khi treo máy", Config.AntiAFK, function(v)
         Config.AntiAFK = v
     end)
-    createToggleRow(MiscPage, "📦", "Auto Hitbox Farm", "Tự bật hitbox khi farm Candy", Config.AutoHitboxFarm, function(v)
+    createToggleRow(MiscPage, "📦", "Auto Hitbox Farm", "Tự phóng to Hitbox quái để dễ đánh", Config.AutoHitboxFarm, function(v)
         Config.AutoHitboxFarm = v
     end)
 
@@ -2678,13 +2850,13 @@ local function buildUI()
     infoLbl.RichText = true
     infoLbl.Text = string.format(
         "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
-        "• Config mặc định, chỉ lưu khi bấm 'Lưu Config'\n" ..
-        "• M1 ở DƯỚI PHÍA GIỮA màn hình (x=50%%, y=88%%)\n" ..
-        "• Camera Lock bật/tắt, chỉ aim trong FOV\n" ..
-        "• ESP All (không giới hạn FOV)\n" ..
-        "• Farm Level: TP Quest NPC -> click -> bay trên đầu quái\n" ..
-        "• Misc: Auto Rương / Boss / Stats / Anti AFK / Shop\n" ..
-        "• Teleport: 13 đảo + Kho Vũ Khí",
+        "• Quest Logic chuẩn Blox Fruits (StartQuest/AbandonQuest)\n" ..
+        "• QuestGiver NPC -> nhận quest -> bay trên quái (+14) -> hitbox to\n" ..
+        "• Lv 750 vẫn farm quái Lv 650 ở Đài Phun Nước\n" ..
+        "• Kho Đồ: tự tìm object -> TP -> tự mở\n" ..
+        "• Magic Elf: tự tìm NPC -> TP -> Reroll / Random\n" ..
+        "• M1 ẩn chuột: góc trái tràn mép màn hình (x=6, y=50%%)\n" ..
+        "• Config mặc định, lưu khi bấm 'Lưu Config'",
         VERSION
     )
     infoLbl.TextColor3 = COLORS.Text
@@ -2749,10 +2921,9 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - M1 ở dưới phía giữa màn hình (x=50%, y=88%)")
-print("   - Config mặc định, chỉ lưu khi bấm 'Lưu Config'")
-print("   - Auto Rương / Boss / Stats / Anti AFK / Shop")
-print("   - Farm Candy: Reroll Tộc, X2 EXP, Auto Random Candy")
-print("   - Farm Level: Quest NPC -> click -> bay trên đầu quái")
-print("   - Teleport: 13 đảo + Kho Vũ Khí")
-print("   - ESP All, xoá Fast Attack & No Cooldown")
+print("   - Quest Logic chuẩn Blox Fruits (StartQuest / AbandonQuest)")
+print("   - QuestGiver NPC -> nhận quest -> bay trên quái (+14) -> hitbox to")
+print("   - Lv 750 vẫn farm quái Lv 650 ở Đài Phun Nước")
+print("   - Kho Đồ: tự tìm object -> TP -> tự mở")
+print("   - Magic Elf: tự tìm NPC -> TP -> Reroll / Random Candy")
+print("   - M1 ẩn chuột: góc trái tràn mép màn hình (x=6, y=50%)")
