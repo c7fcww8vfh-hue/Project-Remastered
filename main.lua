@@ -1,10 +1,12 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V23.2 - RESPONSIVE COMPACT UI + CAMERA LOCK
+    🛠️ NGPHU HUB V23.3 - PROJECT REMASTERED EDITION
     ========================================================
-    - Thu gọn Menu vừa khung điện thoại (giống ảnh mẫu)
-    - Tự động scale theo ViewportSize
-    - Giữ nguyên: Camera Lock (nhả nửa phải), ESP, Auto Farm
+    - Trang Chủ: thông tin & tổng quan cho Blox Fruits Remastered
+    - Farm: toàn bộ tính năng Auto Farm Candy
+    - PvP: toàn bộ tính năng Camera Lock / Aim / FOV
+    - Teleport: danh sách đảo Sea 1 / Sea 2 / Sea 3 + Remotes
+    - Visual / Game / Misc / Player / Thông Tin giữ nguyên
     ========================================================
 ]]
 
@@ -36,7 +38,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V23.2"
+local VERSION = "V23.3"
 local CFG_FILE = "NGPHU_HUB_V22.cfg"
 
 -- ========================================================
@@ -67,11 +69,6 @@ local Config = {
     CandyMinLevel     = 5,
     CandyMaxLevel     = 50,
     AutoEquipSword    = true,
-
-    AutoMua           = false,
-    GKBatSieuDinh     = false,
-    AutoTackle        = false,
-    SpeedEnabled      = false,
 
     ESP_BoxScale   = 1.0,
     ESP_LiftScale  = 0.0,
@@ -234,7 +231,7 @@ local function updateFOVCircle()
 end
 
 -- ========================================================
--- THEO DÕI CHẠM + XOAY MÀN HÌNH (CHỈ NỬA PHẢI)
+-- THEO DÕI CHẠM + XOAY NỬA PHẢI
 -- ========================================================
 local MenuGui
 local screenHeldRight = false
@@ -958,7 +955,7 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- CAMERA LOCK - CHỈ NHẢ KHI CHẠM/XOAY NỬA PHẢI
+-- CAMERA LOCK (PVP)
 -- ========================================================
 local function findClosestTargetForCamera()
     local best, bestDist = nil, math.huge
@@ -1039,7 +1036,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ========================================================
--- AUTO FARM CANDY
+-- AUTO FARM CANDY (FARM)
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
@@ -1308,7 +1305,7 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- COMPACT RESPONSIVE UI (V23.2) - VỪA MÀN HÌNH MOBILE
+-- COMPACT UI V23.3
 -- ========================================================
 local MainPanel, TPMenu, buildTPList
 
@@ -1351,7 +1348,6 @@ local function makeDrag(handle, target)
     end)
 end
 
--- Thẻ Toggle gọn (48px cao giống ảnh mẫu)
 local function createToggleRow(parent, icon, title, desc, state, cb)
     local card = Instance.new("Frame")
     card.Size = UDim2.new(1, 0, 0, 48)
@@ -1404,7 +1400,6 @@ local function createToggleRow(parent, icon, title, desc, state, cb)
     dLbl.TextTruncate = Enum.TextTruncate.AtEnd
     dLbl.Parent = card
 
-    -- Toggle gọn: 36x18
     local track = Instance.new("TextButton")
     track.Size = UDim2.new(0, 36, 0, 18)
     track.Position = UDim2.new(1, -46, 0.5, -9)
@@ -1439,7 +1434,6 @@ local function createToggleRow(parent, icon, title, desc, state, cb)
     return card, track
 end
 
--- Slider gọn (50px cao)
 local function createSliderRow(parent, icon, title, minV, maxV, defV, cb, isFloat)
     local card = Instance.new("Frame")
     card.Size = UDim2.new(1, 0, 0, 50)
@@ -1561,7 +1555,6 @@ local function createSliderRow(parent, icon, title, minV, maxV, defV, cb, isFloa
     }
 end
 
--- Action row gọn (46px cao)
 local function createActionRow(parent, icon, title, desc, cb)
     local card = Instance.new("TextButton")
     card.Size = UDim2.new(1, 0, 0, 46)
@@ -1747,7 +1740,6 @@ local function buildUI()
     nStroke.Color = Color3.fromRGB(255, 45, 45)
     nStroke.Thickness = 2
 
-    -- Kích thước chuẩn vừa màn hình điện thoại (tỉ lệ giống ảnh mẫu: ~1.76)
     local PANEL_W = 560
     local PANEL_H = 320
 
@@ -1766,7 +1758,7 @@ local function buildUI()
     mStroke.Thickness = 1.2
     mStroke.Transparency = 0.3
 
-    -- ===== SIDEBAR =====
+    -- SIDEBAR
     local SIDEBAR_W = 140
     local Sidebar = Instance.new("Frame")
     Sidebar.Size = UDim2.new(0, SIDEBAR_W, 1, 0)
@@ -1896,7 +1888,7 @@ local function buildUI()
     uStatus.TextXAlignment = Enum.TextXAlignment.Left
     uStatus.Parent = userCard
 
-    -- ===== CONTENT AREA =====
+    -- CONTENT
     local ContentArea = Instance.new("Frame")
     ContentArea.Size = UDim2.new(1, -(SIDEBAR_W + 12), 1, -16)
     ContentArea.Position = UDim2.new(0, SIDEBAR_W + 6, 0, 8)
@@ -2025,46 +2017,32 @@ local function buildUI()
         return btn
     end
 
-    -- ===== PAGES =====
-    -- 1. TRANG CHỦ
+    -- =====================================================
+    -- 1. TRANG CHỦ (PROJECT REMASTERED OVERVIEW)
+    -- =====================================================
     local HomePage = createPage("home")
     createWelcomeBanner(HomePage)
 
-    createSectionHeader(HomePage, "⚔", "Combat")
-    createToggleRow(HomePage, "◎", "Auto Múa", "Tự động múa trong game", Config.AutoMua, function(v)
-        Config.AutoMua = v
+    createSectionHeader(HomePage, "🏴‍☠️", "Blox Fruits - Project Remastered")
+    createToggleRow(HomePage, "🎯", "Camera Lock PvP", "Tự động bám mục tiêu gần nhất trong FOV", true, function() end)
+    createToggleRow(HomePage, "🍬", "Auto Farm Candy", "TP 4 đảo và cày quái Lv 5 - 50", Config.AutoFarmCandy, function(v)
+        Config.AutoFarmCandy = v
+        if v then farmIslandIdx = 1 else farmTarget = nil end
     end)
-    createToggleRow(HomePage, "🛡", "GK Bất Siêu Đỉnh", "Bất bóng siêu đỉnh, cực mạnh", Config.GKBatSieuDinh, function(v)
-        Config.GKBatSieuDinh = v
+    createActionRow(HomePage, "🌍", "Teleport Nhanh", "Mở mục Teleport để chọn đảo Sea 1 / 2 / 3", function()
+        setTab("move")
     end)
-    createToggleRow(HomePage, "⚡", "Auto Tackle", "Tự động tackle đối thủ", Config.AutoTackle, function(v)
-        Config.AutoTackle = v
-    end)
-
-    createSectionHeader(HomePage, "🏃", "Di Chuyển")
-    createToggleRow(HomePage, "👟", "Fly", "Bay tự do trong game", false, function(v) end)
-    createToggleRow(HomePage, "⏱", "Speed", "Tăng tốc độ di chuyển", Config.SpeedEnabled, function(v)
-        Config.SpeedEnabled = v
+    createToggleRow(HomePage, "👁", "ESP Tổng Quan", "Bật/tắt Box / Skeleton / Snapline cho người chơi", Config.ESPEnabled, function(v)
+        Config.ESPEnabled = v
     end)
 
-    -- 2. COMBAT
-    local CombatPage = createPage("combat")
-    createSectionHeader(CombatPage, "⚔", "Combat")
+    -- =====================================================
+    -- 2. FARM (THAY CHO COMBAT)
+    -- =====================================================
+    local FarmPage = createPage("combat")
+    createSectionHeader(FarmPage, "🍬", "Auto Farm Candy")
 
-    createToggleRow(CombatPage, "🎯", "Camera Lock", "Luôn aim vào player gần nhất (nhả khi chạm nửa phải)", true, function(v) end)
-    createSliderRow(CombatPage, "◎", "Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
-        Config.AimbotFOV = v
-        updateFOVCircle()
-    end)
-    createSliderRow(CombatPage, "⚡", "Tốc độ Camera Lock", 0.05, 1.0, Config.CameraSmooth, function(v)
-        Config.CameraSmooth = v
-    end, true)
-    createSliderRow(CombatPage, "📏", "Tầm Camera Lock", 200, 2000, Config.CameraLockRange, function(v)
-        Config.CameraLockRange = v
-    end)
-
-    createSectionHeader(CombatPage, "🎃", "Auto Farm Candy")
-    createToggleRow(CombatPage, "🍬", "Auto Farm Candy", "Tự TP qua 4 đảo & cày quái Lv 5-50", Config.AutoFarmCandy, function(v)
+    createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Tự TP 4 đảo & cày quái Lv 5-50", Config.AutoFarmCandy, function(v)
         Config.AutoFarmCandy = v
         if v then
             print("[NGPHU HUB] Auto Farm Candy: BẬT")
@@ -2074,52 +2052,105 @@ local function buildUI()
             farmTarget = nil
         end
     end)
-    createToggleRow(CombatPage, "🗡", "Tự động trang bị kiếm", "Tự cầm kiếm/kiếm khi đánh", Config.AutoEquipSword, function(v)
+    createToggleRow(FarmPage, "🗡", "Tự động trang bị kiếm", "Tự cầm vũ khí khi farm", Config.AutoEquipSword, function(v)
         Config.AutoEquipSword = v
     end)
-    createSliderRow(CombatPage, "⬇", "Candy Min Level", 1, 100, Config.CandyMinLevel, function(v)
+    createToggleRow(FarmPage, "🛡", "Yêu cầu PvP", "Chỉ farm/aim khi đối thủ đang PvP", Config.RequirePvP, function(v)
+        Config.RequirePvP = v
+    end)
+    createSliderRow(FarmPage, "⬇", "Candy Min Level", 1, 100, Config.CandyMinLevel, function(v)
         Config.CandyMinLevel = v
         if Config.CandyMinLevel > Config.CandyMaxLevel then
             Config.CandyMaxLevel = Config.CandyMinLevel
         end
     end)
-    createSliderRow(CombatPage, "⬆", "Candy Max Level", 1, 200, Config.CandyMaxLevel, function(v)
+    createSliderRow(FarmPage, "⬆", "Candy Max Level", 1, 200, Config.CandyMaxLevel, function(v)
         Config.CandyMaxLevel = v
         if Config.CandyMaxLevel < Config.CandyMinLevel then
             Config.CandyMinLevel = Config.CandyMaxLevel
         end
     end)
-    createToggleRow(CombatPage, "🛡", "Yêu cầu PvP", "Chỉ aim/farm khi đối thủ đang PvP", Config.RequirePvP, function(v)
+
+    -- =====================================================
+    -- 3. PVP (CAMERA LOCK + AIM + FOV)
+    -- =====================================================
+    local PvPPage = createPage("pvp")
+    createSectionHeader(PvPPage, "🥊", "PvP - Camera Lock")
+
+    createToggleRow(PvPPage, "🎯", "Camera Lock", "Luôn aim vào player gần nhất (nhả khi xoay nửa phải)", true, function() end)
+    createSliderRow(PvPPage, "◎", "Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
+        Config.AimbotFOV = v
+        updateFOVCircle()
+    end)
+    createSliderRow(PvPPage, "⚡", "Tốc độ Camera Lock", 0.05, 1.0, Config.CameraSmooth, function(v)
+        Config.CameraSmooth = v
+    end, true)
+    createSliderRow(PvPPage, "📏", "Tầm Camera Lock", 200, 2000, Config.CameraLockRange, function(v)
+        Config.CameraLockRange = v
+    end)
+    createToggleRow(PvPPage, "⭕", "Hiển thị vòng FOV", "Bật/tắt vòng tròn FOV trên màn hình", Config.ShowFOVCircle, function(v)
+        Config.ShowFOVCircle = v
+        updateFOVCircle()
+    end)
+    createToggleRow(PvPPage, "🛡", "Chỉ aim PvP", "Chỉ bám mục tiêu đang trong trạng thái PvP", Config.RequirePvP, function(v)
         Config.RequirePvP = v
     end)
+    createToggleRow(PvPPage, "🎯", "ESP chỉ trong FOV", "Chỉ vẽ ESP cho mục tiêu nằm trong vòng FOV", Config.ESPOnlyInFOV, function(v)
+        Config.ESPOnlyInFOV = v
+    end)
 
-    -- 3. PVP (bỏ trống)
-    local PvPPage = createPage("pvp")
-    createSectionHeader(PvPPage, "🥊", "PvP - Các Thử")
-    local emptyPvP = Instance.new("TextLabel")
-    emptyPvP.Size = UDim2.new(1, 0, 0, 64)
-    emptyPvP.BackgroundColor3 = COLORS.Card
-    emptyPvP.Text = "Chưa có tính năng PvP.\nSẽ được cập nhật trong phiên bản sau!"
-    emptyPvP.TextColor3 = COLORS.TextDim
-    emptyPvP.TextSize = 10
-    emptyPvP.Font = Enum.Font.Gotham
-    emptyPvP.Parent = PvPPage
-    Instance.new("UICorner", emptyPvP).CornerRadius = UDim.new(0, 7)
-
-    -- 4. DI CHUYỂN (bỏ trống)
+    -- =====================================================
+    -- 4. TELEPORT (THAY CHO DI CHUYỂN) - LIST ĐẢO
+    -- =====================================================
     local MovePage = createPage("move")
-    createSectionHeader(MovePage, "🏃", "Di Chuyển")
-    local emptyMove = Instance.new("TextLabel")
-    emptyMove.Size = UDim2.new(1, 0, 0, 64)
-    emptyMove.BackgroundColor3 = COLORS.Card
-    emptyMove.Text = "Chưa có tính năng di chuyển.\nSẽ cập nhật sau!"
-    emptyMove.TextColor3 = COLORS.TextDim
-    emptyMove.TextSize = 10
-    emptyMove.Font = Enum.Font.Gotham
-    emptyMove.Parent = MovePage
-    Instance.new("UICorner", emptyMove).CornerRadius = UDim.new(0, 7)
+    createSectionHeader(MovePage, "🌍", "Teleport - Sea Remotes")
+    for label, remote in pairs(SeaRemotes) do
+        createActionRow(MovePage, "🚢", label, "Chuyển nhanh sang " .. label, function()
+            invokeSea(remote)
+            print("[NGPHU HUB TP] -> " .. label)
+        end)
+    end
 
-    -- 5. MISC (bỏ trống)
+    createSectionHeader(MovePage, "🏝️", "Sea 1 - 14 Đảo")
+    do
+        local list = {}
+        for name, cf in pairs(Sea1Islands) do table.insert(list, { name = name, cf = cf }) end
+        table.sort(list, function(a, b) return a.name < b.name end)
+        for _, item in ipairs(list) do
+            createActionRow(MovePage, "📍", item.name, "Dịch chuyển tới " .. item.name, function()
+                teleportCF(item.cf)
+                print("[NGPHU HUB TP] -> " .. item.name)
+            end)
+        end
+    end
+
+    createSectionHeader(MovePage, "🏝️", "Sea 2 - Dressrosa")
+    do
+        local list = {}
+        for name, cf in pairs(Sea2Islands) do table.insert(list, { name = name, cf = cf }) end
+        table.sort(list, function(a, b) return a.name < b.name end)
+        for _, item in ipairs(list) do
+            createActionRow(MovePage, "📍", item.name, "Dịch chuyển tới " .. item.name, function()
+                teleportCF(item.cf)
+            end)
+        end
+    end
+
+    createSectionHeader(MovePage, "🏝️", "Sea 3 - Zou")
+    do
+        local list = {}
+        for name, cf in pairs(Sea3Islands) do table.insert(list, { name = name, cf = cf }) end
+        table.sort(list, function(a, b) return a.name < b.name end)
+        for _, item in ipairs(list) do
+            createActionRow(MovePage, "📍", item.name, "Dịch chuyển tới " .. item.name, function()
+                teleportCF(item.cf)
+            end)
+        end
+    end
+
+    -- =====================================================
+    -- 5. MISC (BỎ TRỐNG CHỜ UPDATE)
+    -- =====================================================
     local MiscPage = createPage("misc")
     createSectionHeader(MiscPage, "⚙", "Misc")
     local emptyMisc = Instance.new("TextLabel")
@@ -2132,7 +2163,9 @@ local function buildUI()
     emptyMisc.Parent = MiscPage
     Instance.new("UICorner", emptyMisc).CornerRadius = UDim.new(0, 7)
 
-    -- 6. VISUAL
+    -- =====================================================
+    -- 6. VISUAL (ESP)
+    -- =====================================================
     local VisualPage = createPage("visual")
     createSectionHeader(VisualPage, "👁", "Visual - ESP")
     createToggleRow(VisualPage, "📦", "ESP", "Bật/tắt toàn bộ ESP", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
@@ -2144,11 +2177,10 @@ local function buildUI()
         Config.ShowFOVCircle = v
         updateFOVCircle()
     end)
-    createToggleRow(VisualPage, "🎯", "ESP chỉ trong FOV", "Chỉ vẽ ESP cho mục tiêu trong FOV", Config.ESPOnlyInFOV, function(v)
-        Config.ESPOnlyInFOV = v
-    end)
 
-    -- 7. PLAYER (bỏ trống)
+    -- =====================================================
+    -- 7. PLAYER (BỎ TRỐNG CHỜ UPDATE)
+    -- =====================================================
     local PlayerPage = createPage("player")
     createSectionHeader(PlayerPage, "👤", "Player")
     local emptyPlayer = Instance.new("TextLabel")
@@ -2161,14 +2193,13 @@ local function buildUI()
     emptyPlayer.Parent = PlayerPage
     Instance.new("UICorner", emptyPlayer).CornerRadius = UDim.new(0, 7)
 
+    -- =====================================================
     -- 8. GAME
+    -- =====================================================
     local GamePage = createPage("game")
     createSectionHeader(GamePage, "🎮", "Game")
-    createActionRow(GamePage, "🌍", "Teleport All Đảo", "Mở bảng chọn đảo để dịch chuyển nhanh", function()
-        if TPMenu then
-            TPMenu.Visible = not TPMenu.Visible
-            if TPMenu.Visible and buildTPList then buildTPList() end
-        end
+    createActionRow(GamePage, "🌍", "Mở Teleport All Đảo", "Nhảy nhanh sang mục Teleport để chọn đảo", function()
+        setTab("move")
     end)
     createActionRow(GamePage, "💾", "Lưu Config", "Lưu toàn bộ cài đặt hiện tại", function()
         saveConfig()
@@ -2178,19 +2209,23 @@ local function buildUI()
         MainPanel.Visible = false
     end)
 
+    -- =====================================================
     -- 9. THÔNG TIN
+    -- =====================================================
     local InfoPage = createPage("info")
     createSectionHeader(InfoPage, "ℹ", "Thông Tin")
     local infoLbl = Instance.new("TextLabel")
-    infoLbl.Size = UDim2.new(1, 0, 0, 88)
+    infoLbl.Size = UDim2.new(1, 0, 0, 96)
     infoLbl.BackgroundColor3 = COLORS.Card
     infoLbl.RichText = true
     infoLbl.Text = string.format(
         "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
-        "• Camera Lock: nhả khi chạm/xoay nửa phải\n" ..
-        "• ESP: Box / Skeleton / Snapline / Level / Đảo\n" ..
-        "• Auto Farm Candy: TP 4 đảo, tự cầm kiếm\n" ..
-        "• Các mục khác đang chờ cập nhật...",
+        "• Dành cho Blox Fruits / Project Remastered\n" ..
+        "• PvP: Camera Lock chỉ nhả khi xoay nửa phải\n" ..
+        "• Farm: Auto Farm Candy 4 đảo, tự cầm kiếm\n" ..
+        "• Teleport: full đảo Sea 1 / Sea 2 / Sea 3\n" ..
+        "• Visual: Box / Skeleton / Snapline / Level\n" ..
+        "• Misc & Player: đang chờ cập nhật...",
         VERSION
     )
     infoLbl.TextColor3 = COLORS.Text
@@ -2202,9 +2237,9 @@ local function buildUI()
 
     -- NAV ITEMS
     addNavItem("home",   "🏠", "Trang Chủ")
-    addNavItem("combat", "⚔", "Combat")
+    addNavItem("combat", "🍬", "Farm")
     addNavItem("pvp",    "🥊", "PvP")
-    addNavItem("move",   "🏃", "Di Chuyển")
+    addNavItem("move",   "🌍", "Teleport")
     addNavItem("misc",   "⚙", "Misc")
     addNavItem("visual", "👁", "Visual")
     addNavItem("player", "👤", "Player")
@@ -2250,7 +2285,7 @@ local function buildUI()
         end
     end)
 
-    -- ===== TELEPORT SUB-MENU =====
+    -- ===== TELEPORT SUB-MENU (vẫn giữ để dùng nhanh nếu cần) =====
     TPMenu = Instance.new("Frame")
     TPMenu.Name = "TPMenu"
     TPMenu.Size = UDim2.new(0, 210, 0, 360)
@@ -2387,5 +2422,7 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Menu thu gọn 560x320 vừa màn hình điện thoại")
-print("   - Camera Lock chỉ nhả khi chạm/xoay nửa phải")
+print("   - Trang Chủ: tổng quan Project Remastered (Blox Fruits)")
+print("   - Farm: Auto Farm Candy (4 đảo, Lv 5-50, tự cầm kiếm)")
+print("   - PvP: Camera Lock + FOV + Tốc độ + Tầm bám")
+print("   - Teleport: danh sách đầy đủ Sea 1 / Sea 2 / Sea 3")
