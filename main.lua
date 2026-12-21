@@ -1,13 +1,12 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V23.7 - AUTO FARM MAX LV + FULL CODE + FAST ATTACK MAX
+    🛠️ NGPHU HUB V23.8 - FOV AIM + PVP ALL + AUTO FARM QUEST LOGIC
     ========================================================
-    - Camera Lock: smooth LookVector (không giật lên trời)
-    - Mỗi tính năng chỉ nằm 1 mục duy nhất
-    - Teleport 15 địa điểm (gồm Boss Under God Lv.650)
-    - Auto Farm Max Level: tự nhận nhiệm vụ & cày tới Max Lv
-    - Nhập Full Code (7 mã)
-    - Fast Attack: delay 0.01s (nhanh nhất có thể)
+    - Khôi phục: Chỉ aim trong FOV
+    - Thêm: Bật tất cả tính năng PvP
+    - Auto Farm Max Level: TP đến Quest NPC -> nhận quest -> farm -> lặp
+    - Xoá Teleport 15 (Boss Under God) và Prison
+    - Fast Attack chuyển vào mục Farm
     ========================================================
 ]]
 
@@ -39,7 +38,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V23.7"
+local VERSION = "V23.8"
 local CFG_FILE = "NGPHU_HUB_V23.cfg"
 
 -- ========================================================
@@ -55,15 +54,12 @@ local Config = {
     ShowFOVCircle   = true,
     ESPOnlyInFOV    = false,
 
-    LevelFilter     = false,
-    MinLevel        = 1,
-    MaxLevel        = 9999,
-
     AimbotFOV        = 120,
     CameraSmooth      = 0.35,
     CameraReleaseDelay = 0.5,
     CameraLockRange   = 800,
     RequirePvP        = false,
+    AimOnlyInFOV      = true,   -- CHỈ aim trong vòng FOV
 
     -- FARM
     AutoFarmCandy     = false,
@@ -72,10 +68,12 @@ local Config = {
     CandyMaxLevel     = 50,
     AutoEquipSword    = true,
 
-    -- MISC
+    -- FAST ATTACK (chuyển vào Farm)
     FastAttackEnabled = false,
     FastAttackMode    = "Sword",
-    FastAttackDelay   = 0.01,   -- nhanh nhất có thể
+    FastAttackDelay   = 0.01,
+
+    -- MISC
     NoCooldownSkill   = false,
     AutoHitboxFarm    = true,
 
@@ -129,7 +127,7 @@ end
 loadConfig()
 
 -- ========================================================
--- SEA 1 + BOSS 15
+-- SEA 1 (ĐÃ XOÁ PRISON & BOSS 15)
 -- ========================================================
 local Sea1Islands = {
     { idx = 1,  name = "Đảo Khởi Đầu",        minLv = 5,   maxLv = 5,   fallback = Vector3.new(979.8, 16.5, 1429.0),  heightOffset = 5  },
@@ -139,26 +137,18 @@ local Sea1Islands = {
     { idx = 5,  name = "Làng Băng (Frozen)",  minLv = 90,  maxLv = 110, fallback = Vector3.new(1154.7, 76.2, -1319.9), heightOffset = 5  },
     { idx = 6,  name = "Pháo Đài Hải Quân",   minLv = 120, maxLv = 130, fallback = Vector3.new(-5041.9, 47.2, -8076.6),heightOffset = 5  },
     { idx = 7,  name = "Đảo Trời (Skylands)", minLv = 150, maxLv = 175, fallback = Vector3.new(-4619.5, 199.1, -1941.2),heightOffset = 15 },
-    { idx = 8,  name = "Nhà Tù (Prison)",     minLv = 190, maxLv = 230, fallback = Vector3.new(4899.2, 22.7, 2610.5), heightOffset = 5  },
-    { idx = 9,  name = "Đấu Trường (Colosseum)", minLv = 250, maxLv = 275, fallback = Vector3.new(-1417.4, 212.4, -2885.3), heightOffset = 5 },
-    { idx = 10, name = "Làng Dung Nham",      minLv = 300, maxLv = 350, fallback = Vector3.new(-5215.6, 33.2, -4473.8), heightOffset = 5 },
-    { idx = 11, name = "Thành Phố Dưới Biển", minLv = 375, maxLv = 425, fallback = Vector3.new(6098.2, -1439.5, -1682.5), heightOffset = 15 },
-    { idx = 12, name = "Đảo Trời Trên Cao",   minLv = 450, maxLv = 575, fallback = Vector3.new(-4619.5, 400.0, -1941.2), heightOffset = 35 },
-    { idx = 13, name = "Thành Phố Đài Phun Nước", minLv = 625, maxLv = 675, fallback = Vector3.new(5242.0, 35.2, 4045.3), heightOffset = 5 },
-    { idx = 14, name = "Thị Trấn Giữa",       minLv = 0,   maxLv = 0,   fallback = Vector3.new(-690.3, 15.1, 1582.2), heightOffset = 10 },
-    { idx = 15, name = "Boss Under God",      minLv = 640, maxLv = 660, fallback = Vector3.new(0, 150, -18000), heightOffset = 25 },
+    { idx = 8,  name = "Đấu Trường (Colosseum)", minLv = 250, maxLv = 275, fallback = Vector3.new(-1417.4, 212.4, -2885.3), heightOffset = 5 },
+    { idx = 9,  name = "Làng Dung Nham",      minLv = 300, maxLv = 350, fallback = Vector3.new(-5215.6, 33.2, -4473.8), heightOffset = 5 },
+    { idx = 10, name = "Thành Phố Dưới Biển", minLv = 375, maxLv = 425, fallback = Vector3.new(6098.2, -1439.5, -1682.5), heightOffset = 15 },
+    { idx = 11, name = "Đảo Trời Trên Cao",   minLv = 450, maxLv = 575, fallback = Vector3.new(-4619.5, 400.0, -1941.2), heightOffset = 35 },
+    { idx = 12, name = "Thành Phố Đài Phun Nước", minLv = 625, maxLv = 675, fallback = Vector3.new(5242.0, 35.2, 4045.3), heightOffset = 5 },
+    { idx = 13, name = "Thị Trấn Giữa",       minLv = 0,   maxLv = 0,   fallback = Vector3.new(-690.3, 15.1, 1582.2), heightOffset = 10 },
 }
 
 local AllIslands = {}
 for _, item in ipairs(Sea1Islands) do
     AllIslands[item.name] = CFrame.new(item.fallback)
 end
-
-local SeaRemotes = {
-    ["🚢 Sea 1 (Main)"]      = "TravelMain",
-    ["🚢 Sea 2 (Dressrosa)"] = "TravelDressrosa",
-    ["🚢 Sea 3 (Zou)"]       = "TravelZou",
-}
 
 local FULL_CODES = {
     "sorryForError",
@@ -946,7 +936,7 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- CAMERA LOCK - SMOOTH LERPVECTOR (KHÔNG GIẬT)
+-- CAMERA LOCK - SMOOTH LERPVECTOR + CHỈ AIM TRONG FOV
 -- ========================================================
 local function findClosestTargetForCamera()
     local best, bestDist = nil, math.huge
@@ -959,7 +949,8 @@ local function findClosestTargetForCamera()
             local aimPt = getAimPoint(p)
             if hum and hum.Health > 0 and aimPt then
                 if not Config.RequirePvP or isPlayerInPvP(p) then
-                    if isInFOV(aimPt) and isInCameraRange(aimPt) then
+                    local passFOV = (not Config.AimOnlyInFOV) or isInFOV(aimPt)
+                    if passFOV and isInCameraRange(aimPt) then
                         local dist = (aimPt - myRoot.Position).Magnitude
                         if dist < bestDist then
                             best, bestDist = p, dist
@@ -991,7 +982,6 @@ RunService.RenderStepped:Connect(function()
         end
     end
     if not shouldAim then
-        -- Lưu lại hướng camera hiện tại để chuyển tiếp mượt khi aim lại
         lastCameraLook = Camera.CFrame.LookVector
         return
     end
@@ -999,7 +989,7 @@ RunService.RenderStepped:Connect(function()
     -- Kiểm tra target hiện tại còn hợp lệ không
     if camLockTarget and camLockTarget.Character then
         local pt = getAimPoint(camLockTarget)
-        if not pt or not isInFOV(pt) or not isInCameraRange(pt) then
+        if not pt or (Config.AimOnlyInFOV and not isInFOV(pt)) or not isInCameraRange(pt) then
             camLockTarget = nil
         end
     end
@@ -1015,7 +1005,8 @@ RunService.RenderStepped:Connect(function()
     if not camLockTarget then return end
     local aimPt = getAimPoint(camLockTarget)
     if not aimPt then return end
-    if not isInFOV(aimPt) or not isInCameraRange(aimPt) then return end
+    if Config.AimOnlyInFOV and not isInFOV(aimPt) then return end
+    if not isInCameraRange(aimPt) then return end
 
     local camPos = Camera.CFrame.Position
     local curLook = Camera.CFrame.LookVector
@@ -1023,7 +1014,7 @@ RunService.RenderStepped:Connect(function()
     if desiredLook.Magnitude < 0.01 then return end
     desiredLook = desiredLook.Unit
 
-    -- Lerp LookVector để xoay mượt, không bị lật
+    -- Lerp LookVector để xoay mượt
     local smooth = math.clamp(Config.CameraSmooth, 0.01, 1)
     local newLook = curLook:Lerp(desiredLook, smooth)
     if newLook.Magnitude < 0.01 then return end
@@ -1070,14 +1061,12 @@ local function getNPCLevel(model)
         ["snow bandit"] = 90, ["snowman"] = 100, ["yeti"] = 110,
         ["chief petty officer"] = 120, ["vice admiral"] = 130,
         ["sky bandit"] = 150, ["dark master"] = 175,
-        ["prisoner"] = 190, ["dangerous prisoner"] = 210, ["warden"] = 220, ["chief warden"] = 230,
         ["toga warrior"] = 250, ["gladiator"] = 275,
         ["military soldier"] = 300, ["military spy"] = 325, ["magma admiral"] = 350,
         ["fishman warrior"] = 375, ["fishman commando"] = 400, ["fishman lord"] = 425,
         ["god's guard"] = 450, ["shanda"] = 475, ["royal squad"] = 525, ["royal soldier"] = 550,
         ["wysper"] = 500, ["thunder god"] = 575,
         ["galley pirate"] = 625, ["galley captain"] = 650, ["cyborg"] = 675,
-        ["under god"] = 650, ["boss under god"] = 650,
     }
     for k, lv in pairs(nameMap) do
         if lowerName:find(k) then return lv end
@@ -1164,17 +1153,21 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- AUTO FARM CANDY + AUTO FARM MAX LEVEL
+-- AUTO FARM CANDY + MAX LEVEL (QUEST LOGIC)
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
 local farmLastTP = 0
 local farmLastEquip = 0
 local fastAttackLastTime = 0
-local questLastAccept = 0
-local questCurrentIsland = nil
 local farmIslandIdx = 1
 local farmLastIslandChange = 0
+
+-- Logic Auto Farm Max Level
+local questPhase = "idle"  -- "idle" | "toQuest" | "toFarm" | "farming"
+local questCurrentIsland = nil
+local questLastAction = 0
+local questLastAccept = 0
 
 local function findSwordInChar()
     local char = LocalPlayer.Character
@@ -1309,42 +1302,118 @@ local function scanFarmNPCsNearMe(radius, minLv, maxLv)
     return results
 end
 
--- Nhận nhiệm vụ tự động (Auto Farm Max Level)
-local function tryAcceptQuest()
+-- Tìm Quest NPC gần nhất (dựa theo tên hoặc vị trí)
+local function findQuestNPC(islandInfo)
+    local myRoot = getRoot(LocalPlayer)
+    if not myRoot then return nil end
+    local myPos = myRoot.Position
+
+    local containers = {}
+    for _, name in ipairs({"NPCs", "Quests", "Quest"}) do
+        local f = Workspace:FindFirstChild(name)
+        if f then table.insert(containers, f) end
+    end
+
+    local bestNPC, bestDist = nil, math.huge
+    for _, container in ipairs(containers) do
+        for _, obj in ipairs(container:GetChildren()) do
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            if hum then
+                local name = string.lower(obj.Name)
+                if name:find("quest") or name:find("job") or name:find("recruit") then
+                    local pos = getNPCPos(obj)
+                    if pos then
+                        -- Ưu tiên NPC gần tọa độ đảo
+                        local dIsland = (pos - islandInfo.fallback).Magnitude
+                        if dIsland < 200 and dIsland < bestDist then
+                            bestNPC, bestDist = obj, dIsland
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return bestNPC
+end
+
+-- Logic Auto Farm Max Level: TP đến Quest NPC -> nhận quest -> farm -> lặp
+local function updateAutoFarmMaxLevel()
     local now = os.clock()
-    if now - questLastAccept < 2 then return end
-    questLastAccept = now
+    if now - questLastAction < 1.5 then return end
+    questLastAction = now
 
     local playerLv = getLevel(LocalPlayer)
-    if playerLv >= 750 then return end
+    if playerLv >= 750 then
+        questPhase = "idle"
+        return
+    end
 
-    -- Tìm đảo phù hợp với level player
+    -- Tìm đảo phù hợp với level hiện tại
     local targetIsland = nil
     for _, isl in ipairs(Sea1Islands) do
-        if isl.minLv > 0 and playerLv + 30 >= isl.minLv then
+        if isl.minLv > 0 and playerLv + 25 >= isl.minLv then
             targetIsland = isl
         end
     end
     if not targetIsland then return end
 
-    -- Thử nhận nhiệm vụ qua CommF_
-    pcall(function()
-        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-        local commF = remotes and remotes:FindFirstChild("CommF_")
-        if commF then
-            commF:InvokeServer("AcceptQuest")
-        end
-    end)
-
-    -- TP đến đảo phù hợp nếu chưa đúng chỗ
+    -- Nếu đổi đảo -> reset phase
     if questCurrentIsland ~= targetIsland.idx then
         questCurrentIsland = targetIsland.idx
-        smartTeleportToIsland(targetIsland)
-        print("[Auto Farm Max Level] Nhận Quest -> " .. targetIsland.name)
+        questPhase = "toQuest"
+        print("[Auto Farm Max Level] Chuyển đảo -> " .. targetIsland.name)
+    end
+
+    -- Phase 1: TP đến Quest NPC
+    if questPhase == "toQuest" then
+        local questNPC = findQuestNPC(targetIsland)
+        if questNPC then
+            local pos = getNPCPos(questNPC)
+            if pos then
+                teleportToPosition(pos + Vector3.new(0, 5, 0))
+                print("[Auto Farm Max Level] TP đến Quest NPC: " .. questNPC.Name)
+                questPhase = "toFarm"
+                questLastAccept = now
+            end
+        else
+            -- Không tìm thấy Quest NPC -> dùng fallback đảo
+            smartTeleportToIsland(targetIsland)
+            questPhase = "toFarm"
+            questLastAccept = now
+        end
+        return
+    end
+
+    -- Phase 2: Nhận quest (sau khi đến NPC)
+    if questPhase == "toFarm" then
+        if now - questLastAccept > 1 then
+            pcall(function()
+                local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+                local commF = remotes and remotes:FindFirstChild("CommF_")
+                if commF then
+                    commF:InvokeServer("AcceptQuest")
+                end
+            end)
+            print("[Auto Farm Max Level] Đã nhận Quest tại " .. targetIsland.name)
+            questPhase = "farming"
+            questLastAccept = now
+        end
+        return
+    end
+
+    -- Phase 3: Farm quái trong bãi
+    if questPhase == "farming" then
+        -- Nếu không còn quái trong bán kính -> quay lại phase toQuest
+        local list = scanFarmNPCsNearMe(300, targetIsland.minLv, targetIsland.maxLv)
+        if #list == 0 then
+            questPhase = "toQuest"
+            return
+        end
+        -- Farm đã được xử lý bởi loop Auto Farm Candy / Fast Attack
     end
 end
 
--- Fast Attack loop (delay cực thấp)
+-- Fast Attack loop
 task.spawn(function()
     while true do
         task.wait(0.005)
@@ -1365,11 +1434,11 @@ task.spawn(function()
     end
 end)
 
--- Auto Farm Candy loop
+-- Auto Farm Candy loop (dùng chung cho cả Candy và Max Level)
 task.spawn(function()
     while true do
         task.wait(0.15)
-        if not Config.AutoFarmCandy then continue end
+        if not Config.AutoFarmCandy and not Config.AutoFarmMaxLv then continue end
         if screenRotatingRight then continue end
         if not LocalPlayer.Character then continue end
 
@@ -1380,23 +1449,37 @@ task.spawn(function()
             if not findSwordInChar() then equipBestSword() end
         end
 
+        -- Xác định dải level farm
+        local minLv = Config.CandyMinLevel
+        local maxLv = Config.CandyMaxLevel
+        if Config.AutoFarmMaxLv then
+            local playerLv = getLevel(LocalPlayer)
+            minLv = math.max(1, playerLv - 5)
+            maxLv = playerLv + 30
+        end
+
         if not farmTarget or not farmTarget.model
         or not farmTarget.model.Parent
         or not farmTarget.model:FindFirstChildOfClass("Humanoid")
         or farmTarget.model:FindFirstChildOfClass("Humanoid").Health <= 0 then
 
             farmTarget = nil
-            local list = scanFarmNPCsNearMe(300, Config.CandyMinLevel, Config.CandyMaxLevel)
+            local list = scanFarmNPCsNearMe(300, minLv, maxLv)
             if #list > 0 then
                 farmTarget = list[1]
             else
-                -- TP theo đảo random trong Sea1
-                if now - farmLastIslandChange > 1.5 then
-                    farmLastIslandChange = now
-                    farmIslandIdx = farmIslandIdx + 1
-                    if farmIslandIdx > #Sea1Islands then farmIslandIdx = 1 end
-                    local isl = Sea1Islands[farmIslandIdx]
-                    if isl then smartTeleportToIsland(isl) end
+                -- Nếu AutoFarmMaxLv đang bật -> dùng logic quest
+                if Config.AutoFarmMaxLv then
+                    updateAutoFarmMaxLevel()
+                else
+                    -- TP theo đảo random trong Sea1
+                    if now - farmLastIslandChange > 1.5 then
+                        farmLastIslandChange = now
+                        farmIslandIdx = farmIslandIdx + 1
+                        if farmIslandIdx > #Sea1Islands then farmIslandIdx = 1 end
+                        local isl = Sea1Islands[farmIslandIdx]
+                        if isl then smartTeleportToIsland(isl) end
+                    end
                 end
             end
         end
@@ -1427,16 +1510,6 @@ task.spawn(function()
     end
 end)
 
--- Auto Farm Max Level loop
-task.spawn(function()
-    while true do
-        task.wait(1)
-        if not Config.AutoFarmMaxLv then continue end
-        if not LocalPlayer.Character then continue end
-        tryAcceptQuest()
-    end
-end)
-
 -- No Cooldown Skill hook
 pcall(function()
     if not hookmetamethod then return end
@@ -1458,7 +1531,7 @@ pcall(function()
 end)
 
 -- ========================================================
--- UI (COMPACT V23.7)
+-- UI (COMPACT V23.8)
 -- ========================================================
 local MainPanel
 
@@ -2175,17 +2248,17 @@ local function buildUI()
     createWelcomeBanner(HomePage)
 
     createSectionHeader(HomePage, "🏴‍☠️", "Blox Fruits - Project Remastered")
-    createActionRow(HomePage, "🍬", "Mở mục Farm", "Auto Farm Candy / Max Level", function()
+    createActionRow(HomePage, "🍬", "Mở mục Farm", "Auto Farm Candy / Max Level / Fast Attack", function()
         setTab("combat")
     end)
     createActionRow(HomePage, "🥊", "Mở mục PvP", "Camera Lock & aim", function()
         setTab("pvp")
     end)
-    createActionRow(HomePage, "🌍", "Mở mục Teleport", "15 địa điểm Sea 1 + Boss Under God", function()
+    createActionRow(HomePage, "🌍", "Mở mục Teleport", "13 địa điểm Sea 1", function()
         setTab("move")
     end)
 
-    -- 2. FARM
+    -- 2. FARM (GỘP FAST ATTACK VÀO ĐÂY)
     local FarmPage = createPage("combat")
     createSectionHeader(FarmPage, "🍬", "Farm - Auto Candy")
     createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Tự TP bãi quái Lv 5-50 & cày", Config.AutoFarmCandy, function(v)
@@ -2201,15 +2274,51 @@ local function buildUI()
         Config.CandyMaxLevel = v
     end)
 
-    createSectionHeader(FarmPage, "⚡", "Farm - Max Level")
-    createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "Tự nhận Quest & cày đến Lv 750", Config.AutoFarmMaxLv, function(v)
+    createSectionHeader(FarmPage, "⚡", "Farm - Max Level (Quest Logic)")
+    createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "TP đến Quest NPC -> nhận quest -> farm -> lặp", Config.AutoFarmMaxLv, function(v)
         Config.AutoFarmMaxLv = v
+        if v then
+            questPhase = "idle"
+            questCurrentIsland = nil
+        end
     end)
 
-    -- 3. PVP
+    createSectionHeader(FarmPage, "🔪", "Farm - Fast Attack")
+    createToggleRow(FarmPage, "⚡", "Fast Attack", "Đánh siêu nhanh (0.01s)", Config.FastAttackEnabled, function(v)
+        Config.FastAttackEnabled = v
+    end)
+    createActionRow(FarmPage, "🗡", "Chế độ: " .. Config.FastAttackMode, "Bấm để chuyển Sword → Melee → Fruit", function()
+        if Config.FastAttackMode == "Sword" then
+            Config.FastAttackMode = "Melee"
+        elseif Config.FastAttackMode == "Melee" then
+            Config.FastAttackMode = "Fruit"
+        else
+            Config.FastAttackMode = "Sword"
+        end
+        saveConfig()
+    end)
+    createSliderRow(FarmPage, "⏱", "Delay Fast Attack", 0.01, 0.2, Config.FastAttackDelay, function(v)
+        Config.FastAttackDelay = v
+    end, true)
+
+    -- 3. PVP (KHÔI PHỤC FOV AIM + THÊM BẬT TẤT CẢ)
     local PvPPage = createPage("pvp")
     createSectionHeader(PvPPage, "🥊", "PvP - Camera Lock")
+
+    createActionRow(PvPPage, "🔥", "BẬT TẤT CẢ TÍNH NĂNG PVP", "Bật Camera Lock + FOV + Require PvP + ESP Only FOV", function()
+        Config.AimOnlyInFOV = true
+        Config.ShowFOVCircle = true
+        Config.RequirePvP = true
+        Config.ESPOnlyInFOV = true
+        updateFOVCircle()
+        saveConfig()
+        print("[NGPHU HUB] Đã bật tất cả tính năng PvP")
+    end)
+
     createToggleRow(PvPPage, "🎯", "Camera Lock", "Luôn aim vào player gần nhất (nhả khi xoay nửa phải)", true, function() end)
+    createToggleRow(PvPPage, "🎯", "Chỉ aim trong FOV", "Camera lock chỉ bám mục tiêu nằm trong vòng FOV", Config.AimOnlyInFOV, function(v)
+        Config.AimOnlyInFOV = v
+    end)
     createSliderRow(PvPPage, "◎", "Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
         Config.AimbotFOV = v
         updateFOVCircle()
@@ -2231,9 +2340,9 @@ local function buildUI()
         Config.ESPOnlyInFOV = v
     end)
 
-    -- 4. TELEPORT
+    -- 4. TELEPORT (13 ĐẢO, ĐÃ XOÁ PRISON & BOSS 15)
     local MovePage = createPage("move")
-    createSectionHeader(MovePage, "🌍", "Teleport Sea 1")
+    createSectionHeader(MovePage, "🌍", "Teleport Sea 1 (13 Đảo)")
     for _, item in ipairs(Sea1Islands) do
         local label = string.format("%d. %s", item.idx, item.name)
         local desc = item.minLv > 0 and string.format("Lv %d - %d", item.minLv, item.maxLv) or "Không có quái"
@@ -2242,25 +2351,9 @@ local function buildUI()
         end)
     end
 
-    -- 5. MISC
+    -- 5. MISC (CHỈ CÒN NO COOLDOWN & AUTO HITBOX)
     local MiscPage = createPage("misc")
-    createSectionHeader(MiscPage, "⚙", "Misc - Fast Attack")
-    createToggleRow(MiscPage, "⚡", "Fast Attack", "Đánh siêu nhanh (0.01s)", Config.FastAttackEnabled, function(v)
-        Config.FastAttackEnabled = v
-    end)
-    createActionRow(MiscPage, "🗡", "Chế độ: " .. Config.FastAttackMode, "Bấm để chuyển Sword → Melee → Fruit", function()
-        if Config.FastAttackMode == "Sword" then
-            Config.FastAttackMode = "Melee"
-        elseif Config.FastAttackMode == "Melee" then
-            Config.FastAttackMode = "Fruit"
-        else
-            Config.FastAttackMode = "Sword"
-        end
-        saveConfig()
-    end)
-    createSliderRow(MiscPage, "⏱", "Delay Fast Attack", 0.01, 0.2, Config.FastAttackDelay, function(v)
-        Config.FastAttackDelay = v
-    end, true)
+    createSectionHeader(MiscPage, "⚙", "Misc")
     createToggleRow(MiscPage, "🚫", "No Cooldown Skill", "Giảm/không cooldown kỹ năng", Config.NoCooldownSkill, function(v)
         Config.NoCooldownSkill = v
     end)
@@ -2324,11 +2417,11 @@ local function buildUI()
     infoLbl.RichText = true
     infoLbl.Text = string.format(
         "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
-        "• Camera Lock: smooth LookVector, chỉ nhả khi xoay nửa phải\n" ..
-        "• Farm: Auto Candy + Auto Max Level + tự nhận Quest\n" ..
-        "• PvP: Camera Lock, FOV, Speed, Range\n" ..
-        "• Teleport: 15 địa điểm (gồm Boss Under God Lv.650)\n" ..
-        "• Misc: Fast Attack (Sword/Melee/Fruit) 0.01s + No Cooldown\n" ..
+        "• Camera Lock: smooth LookVector, chỉ aim trong FOV\n" ..
+        "• Farm: Auto Candy + Max Level (Quest logic) + Fast Attack\n" ..
+        "• PvP: Camera Lock, FOV, Speed, Range + Bật tất cả\n" ..
+        "• Teleport: 13 đảo Sea 1 (đã xoá Prison & Boss 15)\n" ..
+        "• Misc: No Cooldown + Auto Hitbox\n" ..
         "• Game: Nhập Full Code (7 mã)\n" ..
         "• Visual: ESP / Box / Skeleton / Line / Level",
         VERSION
@@ -2395,9 +2488,8 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Camera Lock: smooth LookVector (không giật lên trời)")
-print("   - Mỗi tính năng chỉ nằm 1 mục duy nhất")
-print("   - Teleport 15 địa điểm (gồm Boss Under God Lv.650)")
-print("   - Auto Farm Max Level: tự nhận Quest & cày tới Lv 750")
-print("   - Nhập Full Code (7 mã)")
-print("   - Fast Attack: delay 0.01s")
+print("   - Đã khôi phục: Chỉ aim trong FOV")
+print("   - Đã thêm: Bật tất cả tính năng PvP")
+print("   - Auto Farm Max Level: TP Quest NPC -> nhận quest -> farm -> lặp")
+print("   - Đã xoá Teleport 15 (Boss Under God) và Prison")
+print("   - Fast Attack đã chuyển vào mục Farm")
