@@ -1,12 +1,12 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V19 - CLEAN (NO MACRO, NO PC LOCK)
+    🛠️ NGPHU HUB V20 - ESP FIX + LV FIX + SKILL CAM 0.03s
     ========================================================
-    - Taskbar ngang thu gọn / pop-up
-    - ESP full map (không cần trong vòng FOV)
-    - Aim + Camera Lock mượt, tự click target
-    - Teleport 14 đảo Sea 1 + Sea 2/3
-    - Không còn Macro, không còn PC Lock
+    - Box ESP khớp vị trí Skeleton (CFrame chuẩn, Lift = 0)
+    - Fix quét Level (không đọc nhầm 750 của LocalPlayer)
+    - ESP & Snapline cùng tầm xa, không vẽ line tràn màn hình
+    - Xóa hoàn toàn Click khi dùng chiêu
+    - TEST: Dùng chiêu -> Camera lock player gần nhất 0.03s rồi trả lại
     ========================================================
 ]]
 
@@ -38,8 +38,8 @@ pcall(function()
     end
 end)
 
-local VERSION = "V19"
-local CFG_FILE = "NGPHU_HUB_V19.cfg"
+local VERSION = "V20"
+local CFG_FILE = "NGPHU_HUB_V20.cfg"
 
 -- ========================================================
 -- CONFIG
@@ -53,31 +53,30 @@ local Config = {
     ShowIsland      = true,
     ShowFOVCircle   = true,
 
-    ESPOnlyInFOV    = false,     -- 🔥 ESP full map không phụ thuộc FOV
+    ESPOnlyInFOV    = false,
     LevelFilter     = false,
     MinLevel        = 1,
     MaxLevel        = 9999,
 
     SilentAimEnabled = true,
-    ClickOnSkill     = true,     -- 🔥 Tự click khi dùng chiêu
-    ClickCooldown    = 0.06,
     AimbotFOV        = 360,
-    AimbotPriority   = "screen", -- "screen" (gần tâm) hoặc "distance"
+    AimbotPriority   = "screen",
 
-    CameraLockEnabled = true,
+    CameraLockEnabled = false,     -- Khóa cam liên tục (mặc định tắt)
+    SkillCamTest      = true,      -- 🔥 Test: dùng chiêu khóa cam 0.03s
+    SkillCamDuration  = 0.03,
     CameraSmooth      = 10,
+
     RequirePvP        = true,
     AimLockDuration   = 0.35,
 
-    ESP_BoxScale   = 0.5,
-    ESP_LiftScale  = 0.75,
-    ESP_DistanceShrink = true,
-    ESP_DistanceRef    = 300,
+    -- Box khớp Skeleton
+    ESP_BoxScale   = 1.0,
+    ESP_LiftScale  = 0.0,
     Camera_AimHeightRatio = 0.7,
 
     NoCooldownEnabled = false,
-
-    TaskbarMinimized = false,
+    TaskbarMinimized  = false,
 
     ColorBox      = Color3.fromRGB(255, 60, 60),
     ColorAlly     = Color3.fromRGB(70, 255, 160),
@@ -125,7 +124,7 @@ end
 loadConfig()
 
 -- ========================================================
--- ISLAND DATA (14 SEA 1 + SEA 2/3)
+-- ISLAND DATA
 -- ========================================================
 local Sea1Islands = {
     ["1. Starter Island"]   = CFrame.new(979.8, 16.5, 1429.0),
@@ -264,12 +263,25 @@ end
 local function isLevelName(name)
     local n = tostring(name):lower()
     return n:find("level") or n:find("lvl") or n:find("nivel")
-        or n:find("nível") or n:find("cấp") or n:find("lv")
+        or n:find("nível") or n:find("cấp") or n == "lv" or n:find("^lv")
 end
 
+-- 🔥 FIX QUÉT LEVEL: Không quét PlayerGui của người khác
 local function computeLevel(player)
+    -- 1. leaderstats
+    local ls = player:FindFirstChild("leaderstats")
+    if ls then
+        for _, v in ipairs(ls:GetChildren()) do
+            if v:IsA("ValueBase") and isLevelName(v.Name) then
+                local num = parseLevelNumber(v.Value)
+                if num then return num end
+            end
+        end
+    end
+
+    -- 2. Player children & Folders (trừ PlayerGui)
     for _, child in ipairs(player:GetChildren()) do
-        if child:IsA("Folder") then
+        if child:IsA("Folder") and child.Name ~= "PlayerGui" then
             for _, v in ipairs(child:GetChildren()) do
                 if v:IsA("ValueBase") and isLevelName(v.Name) then
                     local num = parseLevelNumber(v.Value)
@@ -281,16 +293,14 @@ local function computeLevel(player)
             if num then return num end
         end
     end
-    for _, d in ipairs(player:GetDescendants()) do
-        if d:IsA("ValueBase") and isLevelName(d.Name) then
-            local num = parseLevelNumber(d.Value)
-            if num then return num end
-        end
-    end
+
+    -- 3. Player Attributes
     for _, attr in ipairs({"Level","level","Lv","lvl","Nivel","Nível","nivel","NIVEL"}) do
         local num = parseLevelNumber(player:GetAttribute(attr))
         if num then return num end
     end
+
+    -- 4. Character
     local char = player.Character
     if char then
         for _, attr in ipairs({"Level","level","Lv","lvl","Nivel","Nível"}) do
@@ -303,18 +313,6 @@ local function computeLevel(player)
                 if num then return num end
             elseif d:IsA("TextLabel") then
                 local txt = tostring(d.Text)
-                if isLevelName(txt) or txt:lower():find("lv") then
-                    local num = parseLevelNumber(txt)
-                    if num then return num end
-                end
-            end
-        end
-    end
-    local pg = player:FindFirstChildOfClass("PlayerGui")
-    if pg then
-        for _, d in ipairs(pg:GetDescendants()) do
-            if d:IsA("TextLabel") then
-                local txt = tostring(d.Text)
                 if txt:lower():find("lv") or isLevelName(txt) then
                     local num = parseLevelNumber(txt)
                     if num then return num end
@@ -322,6 +320,23 @@ local function computeLevel(player)
             end
         end
     end
+
+    -- 5. Chỉ quét PlayerGui nếu là LocalPlayer
+    if player == LocalPlayer then
+        local pg = player:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            for _, d in ipairs(pg:GetDescendants()) do
+                if d:IsA("TextLabel") then
+                    local txt = tostring(d.Text)
+                    if txt:lower():find("lv") or isLevelName(txt) then
+                        local num = parseLevelNumber(txt)
+                        if num then return num end
+                    end
+                end
+            end
+        end
+    end
+
     return 0
 end
 
@@ -395,10 +410,12 @@ local function detectPvPDetailed(player)
         v = scanPvPValues(char)
         if v ~= nil then return v end
     end
-    local pg = player:FindFirstChildOfClass("PlayerGui")
-    if pg then
-        v = scanPvPValues(pg)
-        if v ~= nil then return v end
+    if player == LocalPlayer then
+        local pg = player:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            v = scanPvPValues(pg)
+            if v ~= nil then return v end
+        end
     end
     return false
 end
@@ -475,8 +492,17 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 -- ========================================================
--- ESP BOX CACHE
+-- ESP BOX KHỚP SKELETON (CFrame CHUẨN)
 -- ========================================================
+local BODY_PART_NAMES = {
+    "Head", "Torso", "UpperTorso", "LowerTorso",
+    "Left Arm", "Right Arm", "Left Leg", "Right Leg",
+    "LeftUpperArm", "LeftLowerArm", "LeftHand",
+    "RightUpperArm", "RightLowerArm", "RightHand",
+    "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
+    "RightUpperLeg", "RightLowerLeg", "RightFoot",
+}
+
 local function getBodyParts(player)
     local now = os.clock()
     if bodyCache[player] and (now - bodyCacheTime[player]) < 0.6 then
@@ -490,20 +516,12 @@ local function getBodyParts(player)
     local char = player.Character
     if not char then return {} end
     local parts = {}
-    local ok = pcall(function()
-        for _, d in ipairs(char:GetDescendants()) do
-            if d:IsA("BasePart") and d.Transparency < 1 then
-                local parent = d.Parent
-                local inTool = false
-                while parent and parent ~= char do
-                    if parent:IsA("Tool") then inTool = true; break end
-                    parent = parent.Parent
-                end
-                if not inTool then table.insert(parts, d) end
-            end
+    for _, n in ipairs(BODY_PART_NAMES) do
+        local p = char:FindFirstChild(n)
+        if p and p:IsA("BasePart") then
+            table.insert(parts, p)
         end
-    end)
-    if not ok then return {} end
+    end
     bodyCache[player] = parts
     bodyCacheTime[player] = now
     return parts
@@ -515,39 +533,36 @@ local function getBodyCorners(char)
     if #parts == 0 then
         local root = char:FindFirstChild("HumanoidRootPart")
         if root then
-            return {
-                root.Position + Vector3.new(-1, 3, -1),
-                root.Position + Vector3.new( 1, 3, -1),
-                root.Position + Vector3.new(-1, 3,  1),
-                root.Position + Vector3.new( 1, 3,  1),
-                root.Position + Vector3.new(-1,-3, -1),
-                root.Position + Vector3.new( 1,-3, -1),
-                root.Position + Vector3.new(-1,-3,  1),
-                root.Position + Vector3.new( 1,-3,  1),
-            }
+            local cf = root.CFrame
+            local h = Vector3.new(1, 3, 1)
+            local out = {}
+            for _, sx in ipairs({-1, 1}) do
+                for _, sy in ipairs({-1, 1}) do
+                    for _, sz in ipairs({-1, 1}) do
+                        table.insert(out, (cf * Vector3.new(sx * h.X, sy * h.Y, sz * h.Z)))
+                    end
+                end
+            end
+            return out
         end
         return nil
     end
-    local minV = Vector3.new(math.huge, math.huge, math.huge)
-    local maxV = Vector3.new(-math.huge, -math.huge, -math.huge)
+
+    local out = {}
     for _, p in ipairs(parts) do
         if p.Parent then
-            local pos, sz = p.Position, p.Size
-            local half = sz / 2
-            minV = Vector3.new(math.min(minV.X, pos.X - half.X), math.min(minV.Y, pos.Y - half.Y), math.min(minV.Z, pos.Z - half.Z))
-            maxV = Vector3.new(math.max(maxV.X, pos.X + half.X), math.max(maxV.Y, pos.Y + half.Y), math.max(maxV.Z, pos.Z + half.Z))
+            local cf, sz = p.CFrame, p.Size
+            local h = sz / 2
+            for _, sx in ipairs({-1, 1}) do
+                for _, sy in ipairs({-1, 1}) do
+                    for _, sz2 in ipairs({-1, 1}) do
+                        table.insert(out, (cf * Vector3.new(sx * h.X, sy * h.Y, sz2 * h.Z)))
+                    end
+                end
+            end
         end
     end
-    return {
-        Vector3.new(minV.X, minV.Y, minV.Z),
-        Vector3.new(maxV.X, minV.Y, minV.Z),
-        Vector3.new(minV.X, maxV.Y, minV.Z),
-        Vector3.new(maxV.X, maxV.Y, minV.Z),
-        Vector3.new(minV.X, minV.Y, maxV.Z),
-        Vector3.new(maxV.X, minV.Y, maxV.Z),
-        Vector3.new(minV.X, maxV.Y, maxV.Z),
-        Vector3.new(maxV.X, maxV.Y, maxV.Z),
-    }
+    return out
 end
 
 local function projectBodyBox(char)
@@ -568,26 +583,34 @@ local function projectBodyBox(char)
         end
     end
     if not anyFront then return nil end
+
     local rawW = maxX - minX
     local rawH = maxY - minY
+    if rawW < 0.2 or rawH < 0.2 then return nil end
+
     local cx = (minX + maxX) / 2
     local cy = (minY + maxY) / 2
+
     local newW = rawW * Config.ESP_BoxScale
     local newH = rawH * Config.ESP_BoxScale
     minX = cx - newW / 2
     maxX = cx + newW / 2
     minY = cy - newH / 2
     maxY = cy + newH / 2
-    local lift = rawH * Config.ESP_LiftScale
-    minY = minY - lift
-    maxY = maxY - lift
-    if maxX - minX < 2 or maxY - minY < 2 then return nil end
+
+    -- Không lift để khớp xương
+    if Config.ESP_LiftScale ~= 0 then
+        local lift = rawH * Config.ESP_LiftScale
+        minY = minY - lift
+        maxY = maxY - lift
+    end
+
     return minX, minY, maxX, maxY
 end
 
 local function getCachedBox(player)
     local c = espBoxCache[player]
-    if c and (os.clock() - c.time) < 0.05 then
+    if c and (os.clock() - c.time) < 0.03 then
         return c.minX, c.minY, c.maxX, c.maxY
     end
     local char = player.Character
@@ -597,19 +620,6 @@ local function getCachedBox(player)
         espBoxCache[player] = { minX = minX, minY = minY, maxX = maxX, maxY = maxY, time = os.clock() }
     end
     return minX, minY, maxX, maxY
-end
-
-local function getESPCenter(player)
-    if not Camera then return nil end
-    local minX, minY, maxX, maxY = getCachedBox(player)
-    if not minX then return nil end
-    local boxCX = (minX + maxX) / 2
-    local boxCY = (minY + maxY) / 2
-    local ray = Camera:ViewportPointToRay(boxCX, boxCY)
-    local basePt = getAimPoint(player)
-    if not basePt then return nil end
-    local aimDepth = (basePt - Camera.CFrame.Position).Magnitude
-    return ray.Origin + ray.Direction * aimDepth
 end
 
 local function getESPCameraAimPoint(player)
@@ -762,7 +772,6 @@ RunService.RenderStepped:Connect(function()
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
     local cx, cy = vp.X / 2, vp.Y / 2
-    local camPos = Camera.CFrame.Position
 
     for _, player in ipairs(Players:GetPlayers()) do
         local obj = ESPObjects[player]
@@ -784,10 +793,9 @@ RunService.RenderStepped:Connect(function()
         local inPvP = isPlayerInPvP(player)
 
         local visible = char ~= nil and hum ~= nil and hum.Health > 0
-        if visible and Config.LevelFilter then
+        if visible and Config.LevelFilter and lvl > 0 then
             if lvl < Config.MinLevel or lvl > Config.MaxLevel then visible = false end
         end
-        -- ESP full map: chỉ ẩn nếu bật ESPOnlyInFOV và ngoài FOV
         if visible and Config.ESPOnlyInFOV then
             local pt = getAimPoint(player)
             if pt and not isInFOV(pt) then visible = false end
@@ -817,35 +825,26 @@ RunService.RenderStepped:Connect(function()
 
         if minX and Config.BoxEnabled then
             local w, h = maxX - minX, maxY - minY
-            local boxCX, boxCY = (minX + maxX) / 2, (minY + maxY) / 2
-            local finalW, finalH, finalX, finalY = w, h, minX, minY
-            if Config.ESP_DistanceShrink then
-                local root = getRoot(player)
-                if root then
-                    local dist = (root.Position - camPos).Magnitude
-                    local ratio = Config.ESP_DistanceRef / math.max(dist, 1)
-                    ratio = math.clamp(ratio, 0.15, 1.0)
-                    finalW = w * ratio
-                    finalH = h * ratio
-                    finalX = boxCX - finalW / 2
-                    finalY = boxCY - finalH / 2
-                end
-            end
             obj.box.Visible = true
-            obj.box.Position = UDim2.fromOffset(finalX, finalY)
-            obj.box.Size = UDim2.fromOffset(finalW, finalH)
+            obj.box.Position = UDim2.fromOffset(minX, minY)
+            obj.box.Size = UDim2.fromOffset(w, h)
+
             obj.nameLbl.Position = UDim2.new(0, -50, 0, -20)
-            obj.nameLbl.Size = UDim2.new(0, finalW + 100, 0, 16)
+            obj.nameLbl.Size = UDim2.new(0, w + 100, 0, 16)
             obj.nameLbl.Text = player.Name
+
             local parts = {}
-            if Config.ShowLevel then table.insert(parts, "Lv." .. tostring(lvl)) end
+            if Config.ShowLevel then
+                table.insert(parts, lvl > 0 and ("Lv." .. tostring(lvl)) or "Lv.?")
+            end
             local islandText = Config.ShowIsland and getIslandName(player) or ""
             if islandText ~= "" then table.insert(parts, islandText) end
             table.insert(parts, inPvP and "[PvP]" or "[NoPvP]")
-            obj.infoLbl.Position = UDim2.new(0, -60, 0, finalH + 2)
-            obj.infoLbl.Size = UDim2.new(0, finalW + 120, 0, 14)
+            obj.infoLbl.Position = UDim2.new(0, -60, 0, h + 2)
+            obj.infoLbl.Size = UDim2.new(0, w + 120, 0, 14)
             obj.infoLbl.Text = table.concat(parts, " | ")
             obj.infoLbl.TextColor3 = inPvP and Config.ColorPvP or Config.ColorNoPvP
+
             local hp = hum.Health / math.max(hum.MaxHealth, 1)
             obj.healthBg.Visible = true
             obj.healthBg.Position = UDim2.new(0, 0, 1, 2)
@@ -859,11 +858,12 @@ RunService.RenderStepped:Connect(function()
             obj.box.Visible = false
         end
 
+        -- Skeleton & Snapline cùng tầm xa với Box
         if frameCount % 2 == 0 then
             for _, c in ipairs(obj.skeleton:GetChildren()) do
                 if c:IsA("Frame") then c:Destroy() end
             end
-            if Config.SkeletonEnabled then
+            if Config.SkeletonEnabled and minX then
                 obj.skeleton.Visible = true
                 for _, pair in ipairs(getSkeletonPairs(char)) do
                     local p1, on1 = Camera:WorldToViewportPoint(pair[1].Position)
@@ -875,18 +875,17 @@ RunService.RenderStepped:Connect(function()
             else
                 obj.skeleton.Visible = false
             end
+
             for _, c in ipairs(obj.lineC:GetChildren()) do
                 if c:IsA("Frame") then c:Destroy() end
             end
-            if Config.LineEnabled then
+            if Config.LineEnabled and minX then
                 local head = char:FindFirstChild("Head") or getRoot(player)
                 if head then
                     local sp = Camera:WorldToViewportPoint(head.Position)
-                    if sp.Z > 0 then
-                        -- Không giới hạn FOV khi vẽ snapline nếu ESP full map
-                        if not Config.ESPOnlyInFOV or isInFOV(head.Position) then
-                            drawLine(obj.lineC, Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y), Config.ColorLine, 1.2)
-                        end
+                    -- Chỉ vẽ snapline khi đầu ở trong màn hình (tránh vệt vàng tràn trái)
+                    if sp.Z > 0 and sp.X >= 0 and sp.X <= vp.X and sp.Y >= 0 and sp.Y <= vp.Y then
+                        drawLine(obj.lineC, Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y), Config.ColorLine, 1.2)
                     end
                 end
             end
@@ -897,11 +896,12 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- AIM + CLICK + CAMERA LOCK
+-- AIM + SKILL CAMERA LOCK 0.03s
 -- ========================================================
 local aimLockTarget = nil
 local aimLockUntil  = 0
-local lastClickTime = 0
+local skillCamTarget = nil
+local skillCamUntil  = 0
 
 local function getCandidateScore(player, aimPt)
     if not Camera then return math.huge end
@@ -911,15 +911,17 @@ local function getCandidateScore(player, aimPt)
     local myRoot = getRoot(LocalPlayer)
     local worldDist = myRoot and (aimPt - myRoot.Position).Magnitude or 0
     if Config.AimbotPriority == "distance" then
-        return worldDist, screenDist
+        return worldDist
     end
-    -- ưu tiên gần tâm màn hình, sau đó gần nhân vật
-    return screenDist, worldDist
+    return screenDist
 end
 
-local function findBestTarget(useFOV)
+local function findNearestPlayer(useFOV)
     if not Camera then return nil end
     local best, bestScore = nil, math.huge
+    local myRoot = getRoot(LocalPlayer)
+    local camPos = Camera.CFrame.Position
+
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LocalPlayer and p.Character then
             local hum = p.Character:FindFirstChildOfClass("Humanoid")
@@ -927,7 +929,7 @@ local function findBestTarget(useFOV)
             if hum and hum.Health > 0 and aimPt then
                 local passFilter = true
                 local lvl = getLevel(p)
-                if Config.LevelFilter then
+                if Config.LevelFilter and lvl > 0 then
                     passFilter = (lvl >= Config.MinLevel and lvl <= Config.MaxLevel)
                 end
                 if passFilter and Config.RequirePvP then
@@ -963,46 +965,32 @@ local function snapAimToEntity(target, lock)
     return aimPt
 end
 
-local function clickAt(x, y)
-    local now = os.clock()
-    if (now - lastClickTime) < Config.ClickCooldown then return end
-    lastClickTime = now
-    if VirtualInputManager then
-        pcall(function()
-            VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-            task.wait(0.03)
-            VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
-        end)
-    end
-    pcall(function()
-        if mousemoverel then mousemoverel(x, y) end
-        if mouse1click then mouse1click() end
-    end)
-end
-
-local function clickEntity(target)
-    if not target or not Camera then return end
-    local aimPt = getAimPoint(target)
-    if not aimPt then return end
-    local sp, on = Camera:WorldToViewportPoint(aimPt)
-    if sp.Z > 0 then
-        clickAt(sp.X, sp.Y)
-    end
-end
-
+-- Không còn click chuột khi dùng chiêu
 local function silentAimFire()
     if not Config.SilentAimEnabled then return end
-    local target = findBestTarget(true)
-    if not target then
-        print("[NGPHU HUB] Không có target trong FOV")
-        return
-    end
+    local target = findNearestPlayer(true)
+    if not target then return end
     local aimPt = snapAimToEntity(target, true)
     if aimPt then
-        if Config.ClickOnSkill then clickEntity(target) end
         print(string.format("[NGPHU HUB ✅ AIM] %s | %s",
             target.Name, isPlayerInPvP(target) and "PVP" or "NoPvP"))
     end
+end
+
+-- 🔥 TEST: Khi dùng chiêu -> Camera lock người gần nhất 0.03s rồi trả lại bình thường
+local function triggerSkillCam()
+    if not Config.SkillCamTest then return end
+    local target = findNearestPlayer(false) or findNearestPlayer(true)
+    if not target then return end
+    skillCamTarget = target
+    skillCamUntil  = os.clock() + Config.SkillCamDuration
+end
+
+local function onSkillUsed()
+    if Config.SilentAimEnabled then
+        silentAimFire()
+    end
+    triggerSkillCam()
 end
 
 RunService.Heartbeat:Connect(function()
@@ -1017,35 +1005,49 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Camera Lock mượt theo dt
+-- Render camera: ưu tiên SkillCam 0.03s, sau đó CameraLock nếu bật
 RunService.RenderStepped:Connect(function(dt)
-    if not Config.CameraLockEnabled then return end
-    if not Camera or not LocalPlayer.Character then return end
-    local target = findBestTarget(true)
-    if not target then return end
-    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
-    if not aimPt then return end
-    local camPos = Camera.CFrame.Position
-    local goal = CFrame.lookAt(camPos, aimPt)
-    local alpha = math.clamp(dt * Config.CameraSmooth, 0, 1)
-    Camera.CFrame = Camera.CFrame:Lerp(goal, alpha)
+    if not Camera then return end
+
+    local now = os.clock()
+    if now < skillCamUntil and skillCamTarget then
+        local char = skillCamTarget.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local aimPt = getAimPoint(skillCamTarget)
+        if hum and hum.Health > 0 and aimPt then
+            Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPt)
+            return
+        else
+            skillCamTarget = nil
+        end
+    end
+
+    if Config.CameraLockEnabled then
+        if not LocalPlayer.Character then return end
+        local target = findNearestPlayer(true)
+        if not target then return end
+        local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
+        if not aimPt then return end
+        local camPos = Camera.CFrame.Position
+        local goal = CFrame.lookAt(camPos, aimPt)
+        local alpha = math.clamp(dt * Config.CameraSmooth, 0, 1)
+        Camera.CFrame = Camera.CFrame:Lerp(goal, alpha)
+    end
 end)
 
--- Hook __namecall
+-- Hook __namecall khi dùng chiêu
 pcall(function()
     if not hookmetamethod then return end
     local oldNamecall
     oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-        if Config.SilentAimEnabled then
-            local method = getnamecallmethod()
-            if method == "FireServer" or method == "InvokeServer" or method == "Activate" then
-                local ok, name = pcall(function() return self.Name end)
-                if ok and name then
-                    local lower = tostring(name):lower()
-                    if method == "Activate" or lower == "comme_" or lower == "commf_"
-                    or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit") then
-                        silentAimFire()
-                    end
+        local method = getnamecallmethod()
+        if method == "FireServer" or method == "InvokeServer" or method == "Activate" then
+            local ok, name = pcall(function() return self.Name end)
+            if ok and name then
+                local lower = tostring(name):lower()
+                if method == "Activate" or lower == "comme_" or lower == "commf_"
+                or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit") then
+                    onSkillUsed()
                 end
             end
         end
@@ -1072,7 +1074,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
         local pos = input.Position
         if not isPointInOurGui(pos.X, pos.Y) then
             if Config.SilentAimEnabled then
-                local target = findBestTarget(true)
+                local target = findNearestPlayer(true)
                 if target then snapAimToEntity(target, true) end
             end
         end
@@ -1080,7 +1082,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
     if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Z
     or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.C
     or input.KeyCode == Enum.KeyCode.V or input.KeyCode == Enum.KeyCode.F then
-        if Config.SilentAimEnabled then silentAimFire() end
+        onSkillUsed()
     end
 end)
 
@@ -1089,7 +1091,7 @@ local function hookToolAim(tool)
     if not tool:GetAttribute("NGPHU_AimTool") then
         tool:SetAttribute("NGPHU_AimTool", true)
         tool.Activated:Connect(function()
-            if Config.SilentAimEnabled then silentAimFire() end
+            onSkillUsed()
         end)
     end
 end
@@ -1118,10 +1120,10 @@ local function hookOne(d)
         if MenuGui and d:IsDescendantOf(MenuGui) then return end
         d:SetAttribute("NGPHU_AimHook", true)
         d.MouseButton1Down:Connect(function()
-            if Config.SilentAimEnabled then silentAimFire() end
+            onSkillUsed()
         end)
         d.Activated:Connect(function()
-            if Config.SilentAimEnabled then silentAimFire() end
+            onSkillUsed()
         end)
     end
 end
@@ -1280,7 +1282,7 @@ local function buildFullUI()
     MenuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     MenuGui.Parent = PlayerGui
 
-    -- ===== CỬA SỔ MENU PC =====
+    -- ===== CỬA SỔ MENU =====
     PCWindow = Instance.new("Frame")
     PCWindow.Name = "PCWindow"
     PCWindow.Size = UDim2.new(0, 600, 0, 360)
@@ -1501,7 +1503,7 @@ local function buildFullUI()
 
     -- Cột trái
     addToggle(LeftCol, "📦 ESP Full Map", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
-    addToggle(LeftCol, "🧊 Box ESP", Config.BoxEnabled, function(v) Config.BoxEnabled = v end)
+    addToggle(LeftCol, "🧊 Box ESP (Khớp xương)", Config.BoxEnabled, function(v) Config.BoxEnabled = v end)
     addToggle(LeftCol, "🦴 Skeleton", Config.SkeletonEnabled, function(v) Config.SkeletonEnabled = v end)
     addToggle(LeftCol, "📏 Snapline", Config.LineEnabled, function(v) Config.LineEnabled = v end)
     addToggle(LeftCol, "👁️ ESP chỉ trong FOV", Config.ESPOnlyInFOV, function(v) Config.ESPOnlyInFOV = v end)
@@ -1510,9 +1512,9 @@ local function buildFullUI()
         updateFOVCircle()
     end)
     addToggle(LeftCol, "🎯 Silent Aim", Config.SilentAimEnabled, function(v) Config.SilentAimEnabled = v end)
-    addToggle(LeftCol, "🖱️ Click khi dùng chiêu", Config.ClickOnSkill, function(v) Config.ClickOnSkill = v end)
     addToggle(LeftCol, "🛡️ Yêu cầu PvP", Config.RequirePvP, function(v) Config.RequirePvP = v end)
-    addToggle(LeftCol, "📷 Camera Lock", Config.CameraLockEnabled, function(v) Config.CameraLockEnabled = v end)
+    addToggle(LeftCol, "🎥 TEST Skill Cam 0.03s", Config.SkillCamTest, function(v) Config.SkillCamTest = v end)
+    addToggle(LeftCol, "📷 Camera Lock liên tục", Config.CameraLockEnabled, function(v) Config.CameraLockEnabled = v end)
 
     FOVSlider = addSlider(LeftCol, "🎯 Vòng FOV", 10, 360, Config.AimbotFOV, function(v)
         Config.AimbotFOV = v
@@ -1559,8 +1561,8 @@ local function buildFullUI()
         Config.NoCooldownEnabled = v
         if v then hookAllTools() else clearNoCooldown() end
     end)
-    addButton(RightCol, "⚡ BẮN SILENT AIM + CLICK", Color3.fromRGB(255, 140, 0), function()
-        silentAimFire()
+    addButton(RightCol, "⚡ TEST SKILL CAM 0.03s", Color3.fromRGB(255, 140, 0), function()
+        triggerSkillCam()
     end)
     addButton(RightCol, "🏝️ TELEPORT ALL ĐẢO", Color3.fromRGB(70, 120, 200), function()
         if TPMenu then
@@ -1720,7 +1722,7 @@ local function buildFullUI()
     -- ===== TASKBAR NGANG + POP-UP =====
     Taskbar = Instance.new("Frame")
     Taskbar.Name = "Taskbar"
-    Taskbar.Size = UDim2.new(0, 360, 0, 52)
+    Taskbar.Size = UDim2.new(0, 400, 0, 52)
     Taskbar.Position = UDim2.new(0, 10, 1, -62)
     Taskbar.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
     Taskbar.BorderSizePixel = 0
@@ -1794,9 +1796,21 @@ local function buildFullUI()
     BtnAIM.Parent = Taskbar
     Instance.new("UICorner", BtnAIM).CornerRadius = UDim.new(0, 8)
 
+    local BtnSkillCam = Instance.new("TextButton")
+    BtnSkillCam.Size = UDim2.new(0, 44, 0, 44)
+    BtnSkillCam.Position = UDim2.new(0, 220, 0, 4)
+    BtnSkillCam.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
+    BtnSkillCam.Text = "🎥"
+    BtnSkillCam.TextColor3 = Color3.fromRGB(255, 255, 255)
+    BtnSkillCam.TextSize = 16
+    BtnSkillCam.Font = Enum.Font.GothamBold
+    BtnSkillCam.AutoButtonColor = false
+    BtnSkillCam.Parent = Taskbar
+    Instance.new("UICorner", BtnSkillCam).CornerRadius = UDim.new(0, 8)
+
     local BtnTP = Instance.new("TextButton")
     BtnTP.Size = UDim2.new(0, 44, 0, 44)
-    BtnTP.Position = UDim2.new(0, 220, 0, 4)
+    BtnTP.Position = UDim2.new(0, 268, 0, 4)
     BtnTP.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
     BtnTP.Text = "TP"
     BtnTP.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1808,8 +1822,8 @@ local function buildFullUI()
 
     local BtnCam = Instance.new("TextButton")
     BtnCam.Size = UDim2.new(0, 44, 0, 44)
-    BtnCam.Position = UDim2.new(0, 268, 0, 4)
-    BtnCam.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
+    BtnCam.Position = UDim2.new(0, 316, 0, 4)
+    BtnCam.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
     BtnCam.Text = "📷"
     BtnCam.TextColor3 = Color3.fromRGB(255, 255, 255)
     BtnCam.TextSize = 16
@@ -1819,18 +1833,17 @@ local function buildFullUI()
     Instance.new("UICorner", BtnCam).CornerRadius = UDim.new(0, 8)
 
     local BtnFOV = Instance.new("TextButton")
-    BtnFOV.Size = UDim2.new(0, 44, 0, 44)
-    BtnFOV.Position = UDim2.new(0, 316, 0, 4)
+    BtnFOV.Size = UDim2.new(0, 36, 0, 44)
+    BtnFOV.Position = UDim2.new(0, 360, 0, 4)
     BtnFOV.BackgroundColor3 = Color3.fromRGB(0, 150, 90)
     BtnFOV.Text = "⭕"
     BtnFOV.TextColor3 = Color3.fromRGB(255, 255, 255)
-    BtnFOV.TextSize = 18
+    BtnFOV.TextSize = 16
     BtnFOV.Font = Enum.Font.GothamBold
     BtnFOV.AutoButtonColor = false
     BtnFOV.Parent = Taskbar
     Instance.new("UICorner", BtnFOV).CornerRadius = UDim.new(0, 8)
 
-    -- Nút mini khi thu gọn taskbar
     MiniBtn = Instance.new("TextButton")
     MiniBtn.Size = UDim2.new(0, 54, 0, 54)
     MiniBtn.Position = UDim2.new(0, 10, 1, -64)
@@ -1852,6 +1865,7 @@ local function buildFullUI()
         BtnN.BackgroundColor3 = (PCWindow and PCWindow.Visible) and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(30, 30, 40)
         BtnESP.BackgroundColor3 = Config.ESPEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
         BtnAIM.BackgroundColor3 = Config.SilentAimEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
+        BtnSkillCam.BackgroundColor3 = Config.SkillCamTest and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
         BtnTP.BackgroundColor3 = (TPMenu and TPMenu.Visible) and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
         BtnCam.BackgroundColor3 = Config.CameraLockEnabled and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
         BtnFOV.BackgroundColor3 = Config.ShowFOVCircle and Color3.fromRGB(0, 150, 90) or Color3.fromRGB(60, 60, 70)
@@ -1888,6 +1902,13 @@ local function buildFullUI()
 
     BtnAIM.MouseButton1Click:Connect(function()
         Config.SilentAimEnabled = not Config.SilentAimEnabled
+        saveConfig()
+        refreshTaskbar()
+    end)
+
+    BtnSkillCam.MouseButton1Click:Connect(function()
+        Config.SkillCamTest = not Config.SkillCamTest
+        if Config.SkillCamTest then triggerSkillCam() end
         saveConfig()
         refreshTaskbar()
     end)
@@ -1932,7 +1953,6 @@ updateFOVCircle()
 hookGuiButtons()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - Taskbar có nút – để thu gọn thành nút N nổi")
-print("   - Đã bỏ hoàn toàn Macro + PC Lock")
-print("   - ESP chạy toàn map, chỉ Aim lọc FOV nếu FOV < 360")
-print("   - Aim + Click + Camera Lock đã cải tiến")
+print("   - Box ESP khớp Skeleton (CFrame chuẩn, không lift)")
+print("   - Level đã fix không quét PlayerGui người khác")
+print("   - Bỏ click chiêu, thêm TEST Skill Cam lock 0.03s")
