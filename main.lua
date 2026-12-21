@@ -1,12 +1,13 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V22 - V20 ESP RESTORED + LV/PVP CHUẨN
+    🛠️ NGPHU HUB V23 - FIX CAM LOCK FREEZE + FOV TÂM TRẮNG + ISLAND
     ========================================================
-    - ESP Box + Skeleton + Snapline giống hệt V20 (không lỗi)
-    - Quét Level & PvP chuẩn (Lv.750 / Lv.1 / [PvP])
-    - Vòng FOV căn ngay tâm trắng màn hình
-    - Đã xóa Test Skill Cam, No Cooldown, Click chiêu
-    - Menu Redz gọn: nút N nổi, panel cuộn, Teleport 14 đảo
+    - Fix đóng băng camera khi giữ màn hình + Camera Lock
+    - Vòng FOV căn khít tâm trắng màn hình
+    - Camera Lock chỉ hoạt động khi target nằm trong vòng FOV
+    - Sửa tên đảo chuẩn theo khoảng cách (không bị Middle Town/Jungle ảo)
+    - Thêm HUD tên đảo nhân vật đang đứng + ESP tên đảo từng người
+    - ESP Box khớp Skeleton như V20, không lỗi
     ========================================================
 ]]
 
@@ -35,8 +36,8 @@ pcall(function()
     end
 end)
 
-local VERSION = "V22"
-local CFG_FILE = "NGPHU_HUB_V22.cfg"
+local VERSION = "V23"
+local CFG_FILE = "NGPHU_HUB_V23.cfg"
 
 -- ========================================================
 -- CONFIG
@@ -115,23 +116,23 @@ end
 loadConfig()
 
 -- ========================================================
--- ISLAND DATA
+-- ISLAND DATA (14 SEA 1 + SEA 2/3)
 -- ========================================================
 local Sea1Islands = {
-    ["1. Starter Island"]   = CFrame.new(979.8, 16.5, 1429.0),
-    ["2. Jungle"]           = CFrame.new(-1612.8, 36.9, 149.1),
-    ["3. Pirate Village"]   = CFrame.new(-1181.3, 4.8, 3803.5),
-    ["4. Desert"]           = CFrame.new(-1404.4, 45.5, 4775.5),
-    ["5. Frozen Village"]   = CFrame.new(1154.7, 76.2, -1319.9),
-    ["6. Marine Fortress"]  = CFrame.new(-5041.9, 47.2, -8076.6),
-    ["7. Skylands"]         = CFrame.new(-4619.5, 199.1, -1941.2),
-    ["8. Prison"]           = CFrame.new(4899.2, 22.7, 2610.5),
-    ["9. Colosseum"]        = CFrame.new(-1417.4, 212.4, -2885.3),
-    ["10. Magma Village"]   = CFrame.new(-5215.6, 33.2, -4473.8),
-    ["11. Underwater City"] = CFrame.new(6098.2, -1439.5, -1682.5),
-    ["12. Upper Skylands"]  = CFrame.new(-4619.5, 400.0, -1941.2),
-    ["13. Fountain City"]   = CFrame.new(5242.0, 35.2, 4045.3),
-    ["14. Middle Town"]     = CFrame.new(-690.3, 15.1, 1582.2),
+    ["Starter Island"]   = CFrame.new(979.8, 16.5, 1429.0),
+    ["Jungle"]           = CFrame.new(-1612.8, 36.9, 149.1),
+    ["Pirate Village"]   = CFrame.new(-1181.3, 4.8, 3803.5),
+    ["Desert"]           = CFrame.new(-1404.4, 45.5, 4775.5),
+    ["Frozen Village"]   = CFrame.new(1154.7, 76.2, -1319.9),
+    ["Marine Fortress"]  = CFrame.new(-5041.9, 47.2, -8076.6),
+    ["Skylands"]         = CFrame.new(-4619.5, 199.1, -1941.2),
+    ["Prison"]           = CFrame.new(4899.2, 22.7, 2610.5),
+    ["Colosseum"]        = CFrame.new(-1417.4, 212.4, -2885.3),
+    ["Magma Village"]    = CFrame.new(-5215.6, 33.2, -4473.8),
+    ["Underwater City"]  = CFrame.new(6098.2, -1439.5, -1682.5),
+    ["Upper Skylands"]   = CFrame.new(-4619.5, 400.0, -1941.2),
+    ["Fountain City"]    = CFrame.new(5242.0, 35.2, 4045.3),
+    ["Middle Town"]      = CFrame.new(-690.3, 15.1, 1582.2),
 }
 
 local Sea2Islands = {
@@ -168,12 +169,12 @@ local SeaRemotes = {
 }
 
 -- ========================================================
--- OVERLAY ESP + FOV
+-- OVERLAY ESP + FOV (IGNORE INSET = FALSE ĐỂ KHỚP TÂM TRẮNG)
 -- ========================================================
 local OverlayGui = Instance.new("ScreenGui")
 OverlayGui.Name = "NGPHUHUB_Overlay_" .. VERSION
 OverlayGui.ResetOnSpawn = false
-OverlayGui.IgnoreGuiInset = true
+OverlayGui.IgnoreGuiInset = false   -- 🔥 Khớp chuẩn viewport & tâm trắng
 OverlayGui.DisplayOrder = 2147483640
 OverlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 OverlayGui.Parent = PlayerGui
@@ -189,7 +190,7 @@ fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
 fovCircle.BackgroundTransparency = 1
 fovCircle.ZIndex = 10
 fovCircle.Visible = true
-fovCircle.Parent = ESPContainer
+fovCircle.Parent = OverlayGui
 Instance.new("UICorner", fovCircle).CornerRadius = UDim.new(0.5, 0)
 local fovStroke = Instance.new("UIStroke", fovCircle)
 fovStroke.Color = Config.ColorFOV
@@ -197,23 +198,85 @@ fovStroke.Thickness = 2
 fovStroke.Transparency = 0.25
 fovStroke.ZIndex = 11
 
--- 🔥 Căn vòng FOV khít chấm trắng tâm màn hình
+-- HUD tên đảo của LocalPlayer
+local localIslandLabel = Instance.new("TextLabel")
+localIslandLabel.Size = UDim2.new(0, 240, 0, 26)
+localIslandLabel.Position = UDim2.new(0.5, -120, 0, 48)
+localIslandLabel.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+localIslandLabel.BackgroundTransparency = 0.25
+localIslandLabel.Text = "🏝️ Đảo: Đang tải..."
+localIslandLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+localIslandLabel.TextSize = 12
+localIslandLabel.Font = Enum.Font.GothamBold
+localIslandLabel.ZIndex = 20
+localIslandLabel.Parent = OverlayGui
+Instance.new("UICorner", localIslandLabel).CornerRadius = UDim.new(0, 8)
+
+local function getFOVRadius()
+    if not Camera then return 0 end
+    local vp = Camera.ViewportSize
+    local minDim = math.min(vp.X, vp.Y)
+    return (Config.AimbotFOV / 360) * (minDim * 0.75)
+end
+
+-- 🔥 Căn tâm vòng tròn đúng tâm trắng
 local function updateFOVCircle()
     if not Camera then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
 
-    fovCircle.Position = UDim2.fromOffset(vp.X / 2, vp.Y / 2)
-
-    if not Config.ShowFOVCircle then
-        fovCircle.Visible = false
-        return
-    end
-    local minDim = math.min(vp.X, vp.Y)
-    local radius = (Config.AimbotFOV / 360) * (minDim * 0.75)
+    fovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+    local radius = getFOVRadius()
     fovCircle.Size = UDim2.new(0, radius * 2, 0, radius * 2)
-    fovCircle.Visible = true
+    fovCircle.Visible = Config.ShowFOVCircle
 end
+
+-- Kiểm tra điểm trên màn hình có nằm trong vòng FOV không
+local function isWithinFOVCircle(screenPos)
+    if not Camera then return false end
+    local vp = Camera.ViewportSize
+    if vp.X <= 0 or vp.Y <= 0 then return false end
+    if Config.AimbotFOV >= 360 then return true end
+    local radius = getFOVRadius()
+    local dx = screenPos.X - vp.X / 2
+    local dy = screenPos.Y - vp.Y / 2
+    return (dx * dx + dy * dy) <= (radius * radius)
+end
+
+-- ========================================================
+-- THEO DÕI GIỮ MÀN HÌNH (FIX ĐÓNG BĂNG CAMERA)
+-- ========================================================
+local MenuGui
+local screenHeld = false
+local activeTouches = 0
+
+local function isPointInOurGui(x, y)
+    if not MenuGui then return false end
+    local ok, objs = pcall(function() return UserInputService:GetGuiObjectsAtPosition(x, y) end)
+    if not ok or not objs then return false end
+    for _, obj in ipairs(objs) do
+        if obj:IsDescendantOf(MenuGui) then return true end
+    end
+    return false
+end
+
+UserInputService.InputBegan:Connect(function(input, gp)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if not isPointInOurGui(input.Position.X, input.Position.Y) then
+            activeTouches = activeTouches + 1
+            screenHeld = true
+        end
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        activeTouches = math.max(0, activeTouches - 1)
+        if activeTouches == 0 then screenHeld = false end
+    end
+end)
 
 -- ========================================================
 -- CACHE & HELPERS
@@ -429,55 +492,31 @@ local function isPlayerInPvP(player)
     return value
 end
 
-local ISLAND_FOLDERS = {"Islands", "Map", "World", "Regions", "Locations"}
-
+-- 🔥 TÊN ĐẢO CHUẨN THEO KHOẢNG CÁCH (KHÔNG QUÉT MAP LỖI)
 local function computeIslandName(player)
     if not Config.ShowIsland then return "" end
     local root = getRoot(player)
     if not root then return "" end
     local pos = root.Position
-    for _, folderName in ipairs(ISLAND_FOLDERS) do
-        local folder = Workspace:FindFirstChild(folderName)
-        if folder then
-            for _, island in ipairs(folder:GetChildren()) do
-                local ok, name = pcall(function()
-                    if island:IsA("BasePart") then
-                        local lp = island.CFrame:PointToObjectSpace(pos)
-                        local half = island.Size / 2
-                        if math.abs(lp.X) <= half.X + 30
-                        and math.abs(lp.Y) <= half.Y + 40
-                        and math.abs(lp.Z) <= half.Z + 30 then
-                            return island.Name
-                        end
-                    elseif island:IsA("Model") then
-                        local cf, size = island:GetBoundingBox()
-                        local lp = cf:PointToObjectSpace(pos)
-                        local half = size / 2
-                        if math.abs(lp.X) <= half.X + 30
-                        and math.abs(lp.Y) <= half.Y + 40
-                        and math.abs(lp.Z) <= half.Z + 30 then
-                            return island.Name
-                        end
-                    end
-                end)
-                if ok and name then return name end
-            end
-        end
-    end
+
     local bestName, bestDist = nil, math.huge
     for name, cf in pairs(AllIslands) do
         local d = (pos - cf.Position).Magnitude
-        if d < bestDist and d < 450 then
+        if d < bestDist then
             bestName, bestDist = name, d
         end
     end
-    return bestName or ""
+
+    if bestName and bestDist <= 450 then
+        return bestName
+    end
+    return "Biển / Khác"
 end
 
 local function getIslandName(player)
     local now = os.clock()
     local c = islandCache[player]
-    if c and (now - c.time) < 1.0 then return c.value end
+    if c and (now - c.time) < 0.8 then return c.value end
     local v = computeIslandName(player)
     islandCache[player] = { value = v, time = now }
     return v
@@ -490,7 +529,7 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 -- ========================================================
--- ESP BOX KHỚP SKELETON (LOGIC V20)
+-- ESP BOX KHỚP SKELETON (V20 LOGIC)
 -- ========================================================
 local BODY_PART_NAMES = {
     "Head", "Torso", "UpperTorso", "LowerTorso",
@@ -632,7 +671,7 @@ local function getESPCameraAimPoint(player)
 end
 
 -- ========================================================
--- SKELETON / LINE / FOV
+-- SKELETON & LINE
 -- ========================================================
 local function getSkeletonPairs(char)
     local list = {}
@@ -674,18 +713,6 @@ local function drawLine(parent, p1, p2, color, thickness)
     line.Rotation = angle
     line.ZIndex = 4
     line.Parent = parent
-end
-
-local function isInFOV(targetPos)
-    if not Camera then return false end
-    if Config.AimbotFOV >= 360 then return true end
-    local camCF = Camera.CFrame
-    local dir = targetPos - camCF.Position
-    if dir.Magnitude < 0.01 then return true end
-    dir = dir.Unit
-    local dot = math.clamp(camCF.LookVector:Dot(dir), -1, 1)
-    local angleDeg = math.deg(math.acos(dot))
-    return angleDeg <= Config.AimbotFOV / 2
 end
 
 -- ========================================================
@@ -756,7 +783,7 @@ local function removeESP(player)
 end
 
 -- ========================================================
--- RENDER ESP (LOGIC V20)
+-- RENDER ESP
 -- ========================================================
 local frameCount = 0
 
@@ -764,6 +791,11 @@ RunService.RenderStepped:Connect(function()
     frameCount = frameCount + 1
     pcall(updateFOVCircle)
     if not Camera then return end
+
+    -- Cập nhật HUD đảo hiện tại của LocalPlayer
+    local localIsland = getIslandName(LocalPlayer)
+    localIslandLabel.Text = "🏝️ Đảo: " .. (localIsland ~= "" and localIsland or "Không rõ")
+
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
     local cx, cy = vp.X / 2, vp.Y / 2
@@ -793,7 +825,10 @@ RunService.RenderStepped:Connect(function()
         end
         if visible and Config.ESPOnlyInFOV then
             local pt = getAimPoint(player)
-            if pt and not isInFOV(pt) then visible = false end
+            if pt then
+                local sp = Camera:WorldToViewportPoint(pt)
+                if sp.Z <= 0 or not isWithinFOVCircle(sp) then visible = false end
+            end
         end
 
         if not visible then
@@ -889,7 +924,7 @@ end)
 Players.PlayerRemoving:Connect(removeESP)
 
 -- ========================================================
--- AIM + CAMERA LOCK
+-- AIM + CAMERA LOCK (CHỈ TRONG VÒNG FOV, KHÔNG FREEZE KHI GIỮ MÀN HÌNH)
 -- ========================================================
 local aimLockTarget = nil
 local aimLockUntil  = 0
@@ -913,19 +948,22 @@ local function findNearestPlayer(useFOV)
             local hum = p.Character:FindFirstChildOfClass("Humanoid")
             local aimPt = getAimPoint(p)
             if hum and hum.Health > 0 and aimPt then
-                local passFilter = true
-                local lvl = getLevel(p)
-                if Config.LevelFilter and lvl > 0 then
-                    passFilter = (lvl >= Config.MinLevel and lvl <= Config.MaxLevel)
-                end
-                if passFilter and Config.RequirePvP then
-                    passFilter = isPlayerInPvP(p)
-                end
-                if passFilter then
-                    if not useFOV or isInFOV(aimPt) then
-                        local score = getCandidateScore(p, aimPt)
-                        if score < bestScore then
-                            best, bestScore = p, score
+                local sp = Camera:WorldToViewportPoint(aimPt)
+                if sp.Z > 0 then
+                    local passFilter = true
+                    local lvl = getLevel(p)
+                    if Config.LevelFilter and lvl > 0 then
+                        passFilter = (lvl >= Config.MinLevel and lvl <= Config.MaxLevel)
+                    end
+                    if passFilter and Config.RequirePvP then
+                        passFilter = isPlayerInPvP(p)
+                    end
+                    if passFilter then
+                        if (not useFOV) or isWithinFOVCircle(sp) then
+                            local score = getCandidateScore(p, aimPt)
+                            if score < bestScore then
+                                best, bestScore = p, score
+                            end
                         end
                     end
                 end
@@ -974,23 +1012,30 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
+-- 🔥 CAMERA LOCK: Chỉ lock trong vòng FOV & tạm dừng khi giữ màn hình
 RunService.RenderStepped:Connect(function(dt)
     if not Camera then return end
-    if Config.CameraLockEnabled then
-        if not LocalPlayer.Character then return end
-        local target = findNearestPlayer(true)
-        if not target then return end
-        local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
-        if not aimPt then return end
-        local camPos = Camera.CFrame.Position
-        local goal = CFrame.lookAt(camPos, aimPt)
-        local alpha = math.clamp(dt * Config.CameraSmooth, 0, 1)
-        Camera.CFrame = Camera.CFrame:Lerp(goal, alpha)
-    end
+    if not Config.CameraLockEnabled then return end
+    if screenHeld then return end -- Không giữ màn hình mới lock
+    if not LocalPlayer.Character then return end
+
+    local target = findNearestPlayer(true)
+    if not target then return end
+    local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
+    if not aimPt then return end
+
+    -- Đảm bảo điểm ngắm vẫn nằm trong vòng FOV
+    local sp = Camera:WorldToViewportPoint(aimPt)
+    if sp.Z <= 0 or not isWithinFOVCircle(sp) then return end
+
+    local camPos = Camera.CFrame.Position
+    local goal = CFrame.lookAt(camPos, aimPt)
+    local alpha = math.clamp(dt * Config.CameraSmooth, 0, 0.35)
+    Camera.CFrame = Camera.CFrame:Lerp(goal, alpha)
 end)
 
 -- ========================================================
--- HOOK REMOTE AIM (KHÔNG CHẶN SKILL)
+-- HOOK REMOTE AIM
 -- ========================================================
 pcall(function()
     if not hookmetamethod then return end
@@ -1002,8 +1047,8 @@ pcall(function()
             local ok, name = pcall(function() return self.Name end)
             if ok and name then
                 local lower = tostring(name):lower()
-                if method == "Activate" or (method == "FireServer" or method == "InvokeServer")
-                and (lower == "comme_" or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit")) then
+                if method == "Activate" or ((method == "FireServer" or method == "InvokeServer")
+                and (lower == "comme_" or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit"))) then
                     task.spawn(function()
                         pcall(silentAimFire)
                     end)
@@ -1014,8 +1059,6 @@ pcall(function()
     end)
 end)
 
--- Input + Tool hooks
-local MenuGui
 UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
     if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Z
@@ -1093,7 +1136,7 @@ local function invokeSea(remoteName)
 end
 
 -- ========================================================
--- UI REDZ STYLE (GỌN)
+-- UI REDZ STYLE
 -- ========================================================
 local MainPanel, TPMenu, buildTPList
 
@@ -1555,6 +1598,7 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " đã load!")
-print("   - ESP & logic V20 đã khôi phục")
-print("   - FOV Circle căn đúng tâm trắng")
-print("   - Đã xóa Test Skill Cam và No Cooldown")
+print("   - Fix đóng băng camera khi giữ màn hình")
+print("   - FOV Circle căn khít tâm trắng")
+print("   - Camera Lock chỉ lock trong phạm vi vòng FOV")
+print("   - Tên đảo chuẩn + HUD đảo hiện tại")
