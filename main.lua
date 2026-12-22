@@ -1,16 +1,16 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V30.7 - FULL CODE HOÀN CHỈNH
+    🛠️ NGPHU HUB V30.8 - FULL CODE HOÀN CHỈNH
     ========================================================
-    - Giữ nguyên V28.2: ESP, Menu, TP, Hook, Silent Aim
-    - Giữ nguyên V30.4: Farm Max Level, Hover Lock, UI mới
-    - FIX V30.7:
-        1. Quest Giver ĐỘNG: vòng vàng + chữ "Nhiệm vụ" vàng
-        2. Ice TP +18 (không kẹt lòng đất)
-        3. Sky TP thẳng tới NPC Quest Giver
-        4. Level đọc từ PlayerGui.Main.Level
-        5. Quest remote: QuestRequest StartQuest + CommF_ ProQuestProgress
-        6. Auto Abandon quest đặc biệt (Easter Egg...)
+    - Click M1 ngoài màn hình (-10,-10) không bấm nhầm UI
+    - Quest flow 4 bước chuẩn theo ảnh:
+        1. Quét NPC vòng vàng + chữ Nhiệm vụ
+        2. Tới gần + click NPC
+        3. Chọn quest đủ LevelRequired
+        4. Click "Chấp nhận"
+    - HoverOffset = 9
+    - Farm Max Level đặt trước Farm Candy
+    - Ice TP +18, Sky TP tới NPC Quest
     ========================================================
 ]]
 
@@ -42,7 +42,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V30.7"
+local VERSION = "V30.8"
 local CFG_FILE = "NGPHU_HUB_V30.cfg"
 
 -- ========================================================
@@ -82,7 +82,7 @@ local Config = {
     AutoEquipWeapon   = true,
     WeaponType        = "Sword",
     M1Reach           = 6.0,
-    HoverOffset       = 10.0,
+    HoverOffset       = 9.0,   -- FIX V30.8: giảm xuống 9
 
     BuyRaceReroll     = false,
     BuyX2Exp          = false,
@@ -155,6 +155,9 @@ local function loadConfig()
 end
 loadConfig()
 
+-- Đảm bảo HoverOffset = 9 nếu chưa cấu hình
+Config.HoverOffset = 9.0
+
 -- ========================================================
 -- ISLAND DATA
 -- ========================================================
@@ -176,9 +179,6 @@ local Islands = {
 
 local KHO_DO_POS = Vector3.new(-673.2, 6.4, 1606.6)
 
--- ========================================================
--- QUEST GIVERS FALLBACK + TELEPORT OVERRIDES
--- ========================================================
 local QUEST_GIVERS = {
     ["Windmill"]   = { npc = "bandit quest giver",    enemy = "Bandit" },
     ["Jungle"]     = { npc = "adventurer",             enemy = "Monkey" },
@@ -196,7 +196,7 @@ local QUEST_GIVERS = {
 }
 
 local TELEPORT_OVERRIDES = {
-    Ice      = Vector3.new(0, 18, 0),  -- FIX: không kẹt lòng đất
+    Ice      = Vector3.new(0, 18, 0),
     Sky      = Vector3.new(0, 10, 0),
     SkyArea1 = Vector3.new(0, 12, 0),
     SkyArea2 = Vector3.new(0, 12, 0),
@@ -208,9 +208,6 @@ local BOSS_NAMES = {
     "bobby", "vice admiral", "galley captain", "dark master",
 }
 
--- ========================================================
--- REMOTE HELPERS
--- ========================================================
 local function getRemote(name)
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     if remotes then return remotes:FindFirstChild(name) end
@@ -269,7 +266,7 @@ local function updateFOVCircle()
 end
 
 -- ========================================================
--- THEO DÕI GIỮ MÀN HÌNH
+-- GIỮ MÀN HÌNH
 -- ========================================================
 local MenuGui
 local screenHeld = false
@@ -348,7 +345,6 @@ local function isLevelKey(name)
         or n:find("level") or n:find("cấp")
 end
 
--- FIX V30.7: ưu tiên đọc PlayerGui.Main.Level
 local function computeLevel(player)
     if player == LocalPlayer then
         local pg = player:FindFirstChild("PlayerGui")
@@ -359,7 +355,6 @@ local function computeLevel(player)
             if n and n > 0 then return n end
         end
     end
-
     local ls = player:FindFirstChild("leaderstats")
     if ls then
         for _, v in ipairs(ls:GetChildren()) do
@@ -369,7 +364,6 @@ local function computeLevel(player)
             end
         end
     end
-
     local okAttr, attrs = pcall(function() return player:GetAttributes() end)
     if okAttr and attrs then
         for k, v in pairs(attrs) do
@@ -379,7 +373,6 @@ local function computeLevel(player)
             end
         end
     end
-
     local char = player.Character
     if char then
         for _, d in ipairs(char:GetDescendants()) do
@@ -389,7 +382,6 @@ local function computeLevel(player)
             end
         end
     end
-
     return 0
 end
 
@@ -402,9 +394,6 @@ local function getPlayerLevel(player)
     return v
 end
 
--- ========================================================
--- NPC LEVEL & HELPERS
--- ========================================================
 local function getNPCLevel(model)
     local hum = model:FindFirstChildOfClass("Humanoid")
     if not hum then return nil end
@@ -511,7 +500,7 @@ task.spawn(function()
             hoverLastTP = now
             local npcPos = getNPCPos(hoverLockTarget)
             if npcPos then
-                local newHover = npcPos + Vector3.new(0, Config.HoverOffset or 10, 0)
+                local newHover = npcPos + Vector3.new(0, Config.HoverOffset or 9, 0)
                 hoverLockPos = newHover
                 local char = LocalPlayer.Character
                 local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -729,15 +718,21 @@ local function equipWeaponOfType(weaponType)
 end
 
 -- ========================================================
--- ATTACK
+-- ATTACK (FIX V30.8: CLICK RA NGOÀI MÀN HÌNH)
 -- ========================================================
 local function clickLeftEdgeM1()
     if not VirtualInputManager then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
+    -- FIX: click ngoài màn hình (-10, -10) để không bấm nhầm UI
     pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(6, vp.Y * 0.5, 0, true, game, 0)
-        VirtualInputManager:SendMouseButtonEvent(6, vp.Y * 0.5, 0, false, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(-10, -10, 0, true, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(-10, -10, 0, false, game, 0)
+    end)
+    -- Dự phòng click góc dưới cùng bên trái nếu game chặn tọa độ âm
+    pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(2, vp.Y - 2, 0, true, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(2, vp.Y - 2, 0, false, game, 0)
     end)
 end
 
@@ -766,7 +761,7 @@ local function performAttack()
 end
 
 -- ========================================================
--- V30.7: QUEST GIVER DETECT ĐỘNG (VÒNG VÀNG + CHỮ NHIỆM VỤ)
+-- V30.8: QUEST FLOW 4 BƯỚC CHUẨN THEO ẢNH
 -- ========================================================
 local function getCurrentQuestTitle()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
@@ -819,12 +814,9 @@ end
 
 local function hasQuestIndicator(model)
     if not model or not model.Parent then return false end
-
     for _, d in ipairs(model:GetDescendants()) do
         if d:IsA("Highlight") then
-            if isYellowColor(d.FillColor) or isYellowColor(d.OutlineColor) then
-                return true
-            end
+            if isYellowColor(d.FillColor) or isYellowColor(d.OutlineColor) then return true end
         elseif d:IsA("SelectionBox") then
             if isYellowColor(d.Color) then return true end
         elseif d:IsA("BasePart") then
@@ -836,26 +828,25 @@ local function hasQuestIndicator(model)
             end
         end
     end
-
-    local function checkLabel(lbl)
-        if not lbl:IsA("TextLabel") or not lbl.Visible then return false end
-        local txt = string.lower(tostring(lbl.Text))
-        if (txt:find("nhiệm vụ") or txt:find("nhiem vu") or txt:find("quest"))
-        and isYellowColor(lbl.TextColor3) then
-            return true
-        end
-        return false
-    end
-
     for _, d in ipairs(model:GetDescendants()) do
-        if d:IsA("TextLabel") and checkLabel(d) then return true end
         if d:IsA("BillboardGui") then
             for _, sub in ipairs(d:GetDescendants()) do
-                if checkLabel(sub) then return true end
+                if sub:IsA("TextLabel") and sub.Visible then
+                    local txt = string.lower(tostring(sub.Text))
+                    if (txt:find("nhiệm vụ") or txt:find("nhiem vu") or txt:find("quest"))
+                    and isYellowColor(sub.TextColor3) then
+                        return true
+                    end
+                end
+            end
+        elseif d:IsA("TextLabel") and d.Visible then
+            local txt = string.lower(tostring(d.Text))
+            if (txt:find("nhiệm vụ") or txt:find("nhiem vu") or txt:find("quest"))
+            and isYellowColor(d.TextColor3) then
+                return true
             end
         end
     end
-
     return false
 end
 
@@ -886,10 +877,9 @@ local function findQuestGiverNPC(islandInfo)
     scan(Workspace:FindFirstChild("Map"))
     scan(Workspace:FindFirstChild("Enemies"))
 
-    -- Fallback theo tên nếu không tìm thấy indicator
+    -- Fallback theo tên
     if not best and islandInfo and QUEST_GIVERS[islandInfo.name] then
         local qg = QUEST_GIVERS[islandInfo.name]
-        scan(Workspace:FindFirstChild("NPCs"))
         for _, obj in ipairs(Workspace:GetDescendants()) do
             if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
                 local n = string.lower(obj.Name)
@@ -907,21 +897,82 @@ local function findQuestGiverNPC(islandInfo)
     return best
 end
 
-local function clickCuopButton()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    if not pg then return false end
-    for _, d in ipairs(pg:GetDescendants()) do
-        if d:IsA("TextButton") and d.Visible then
-            local txt = string.lower(tostring(d.Text or ""))
-            if txt == "cướp" or txt:find("cướp") then
-                if clickUIButton(d) then
-                    print("[Quest] Đã click Cướp")
-                    return true
+-- Bước 2: Click vào NPC Quest Giver để mở bảng
+local function clickNPCToOpenQuest(npcModel)
+    if not npcModel then return false end
+    local pos = getNPCPos(npcModel)
+    if not pos then return false end
+
+    -- Ưu tiên dùng ProximityPrompt nếu có
+    for _, d in ipairs(npcModel:GetDescendants()) do
+        if d:IsA("ProximityPrompt") then
+            pcall(function()
+                if firesignal then
+                    firesignal(d.PromptButtonHoldBegan)
+                    firesignal(d.Triggered)
                 end
-            end
+            end)
+            return true
+        end
+    end
+
+    -- Dự phòng: click vào vị trí NPC trên màn hình
+    if VirtualInputManager then
+        local sp = Camera:WorldToViewportPoint(pos + Vector3.new(0, 3, 0))
+        if sp.Z > 0 then
+            pcall(function()
+                VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+                task.wait(0.08)
+                VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+            end)
+            return true
         end
     end
     return false
+end
+
+-- Bước 3: Chọn nhiệm vụ theo LevelRequired trong bảng nhiệm vụ
+local function selectQuestInList(playerLv, targetEnemyName)
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if not pg then return nil end
+
+    local buttons = {}
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("TextButton") and d.Visible then
+            local txt = string.lower(tostring(d.Text or ""))
+            if txt ~= "" and not txt:find("chấp nhận") and not txt:find("accept")
+            and not txt:find("quay lại") and not txt:find("không sao")
+            and not txt:find("return") and not txt:find("no") then
+                table.insert(buttons, d)
+            end
+        end
+    end
+
+    -- Thử tìm nút khớp với enemy mục tiêu và level
+    local bestBtn, bestScore = nil, -1
+    for _, btn in ipairs(buttons) do
+        local score = 0
+        local txt = string.lower(tostring(btn.Text or ""))
+        if targetEnemyName and txt:find(string.lower(targetEnemyName)) then
+            score = score + 10
+        end
+        -- Tìm LevelRequired gần với level người chơi
+        local lvlReq = tonumber(string.match(tostring(btn.Text or ""), "Level%s*Required%s*:?%s*(%d+)")) or 0
+        if lvlReq > 0 and playerLv >= lvlReq then
+            score = score + (5 - math.abs(playerLv - lvlReq) / 10)
+        end
+        if score > bestScore then
+            bestScore = score
+            bestBtn = btn
+        end
+    end
+
+    if bestBtn then
+        clickUIButton(bestBtn)
+        print("[Quest] Đã chọn nhiệm vụ:", bestBtn.Text)
+        return bestBtn
+    end
+    return nil
 end
 
 local function clickChapNhanButton()
@@ -966,46 +1017,48 @@ local function abandonQuestProRemaster()
     end)
 end
 
+-- Luồng nhận quest hoàn chỉnh 4 bước
 local function startQuestProRemaster(islandInfo)
     local qg = QUEST_GIVERS[islandInfo.name]
     if not qg then return end
 
-    -- Abandon quest đặc biệt nếu đang có
     if getCurrentQuestTitle() ~= "" and not isQuestActiveFor(qg.enemy) then
         abandonQuestProRemaster()
         task.wait(0.4)
     end
 
-    pcall(function()
-        local qr = getRemote("QuestRequest")
-        if qr then
-            qr:InvokeServer("StartQuest", {
-                Quest = qg.npc,
-                Enemy = qg.enemy,
-            })
-        end
-    end)
-    task.wait(0.2)
+    local qNPC = findQuestGiverNPC(islandInfo)
+    if not qNPC then
+        print("[Quest] Không tìm thấy NPC Quest Giver")
+        return
+    end
 
-    pcall(function()
-        local commF2 = getRemote("CommF__")
-        if commF2 then commF2:InvokeServer("ProQuestProgress") end
-    end)
-    task.wait(0.15)
+    local pos = getNPCPos(qNPC)
+    if not pos then return end
 
-    local clickedCuop = clickCuopButton()
-    if clickedCuop then task.wait(0.35) end
+    local root = getRoot(LocalPlayer)
+    if root and (pos - root.Position).Magnitude > 6 then
+        local offset = TELEPORT_OVERRIDES[islandInfo.name] or Vector3.new(0, 5, 0)
+        teleportToPosition(pos + offset)
+        task.wait(0.4)
+    end
 
-    local clickedAccept = clickChapNhanButton()
-    if clickedAccept then
-        task.wait(0.2)
+    -- Bước 2: Click NPC mở bảng nhiệm vụ
+    clickNPCToOpenQuest(qNPC)
+    task.wait(0.4)
+
+    -- Bước 3: Chọn nhiệm vụ phù hợp LevelRequired
+    local playerLv = getPlayerLevel(LocalPlayer)
+    selectQuestInList(playerLv, qg.enemy)
+    task.wait(0.3)
+
+    -- Bước 4: Click Chấp nhận
+    if clickChapNhanButton() then
         print("[Quest] Đã nhận quest:", qg.enemy)
         return
     end
 
-    if not clickedCuop and not clickedAccept then
-        clickCloseDialogButton()
-    end
+    clickCloseDialogButton()
 end
 
 local function openInventory()
@@ -1132,7 +1185,7 @@ local function expandHitbox(model)
 end
 
 -- ========================================================
--- FARM LOGIC V30.7
+-- FARM LOGIC V30.8
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
@@ -1392,7 +1445,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- FARM LOOP CHÍNH V30.7
+-- FARM LOOP CHÍNH V30.8
 -- ========================================================
 task.spawn(function()
     while true do
@@ -1463,9 +1516,9 @@ task.spawn(function()
                 if myRoot and npcPos then
                     local head = farmTarget.model:FindFirstChild("Head")
                     local hrp = farmTarget.model:FindFirstChild("HumanoidRootPart")
-                    local height = Config.HoverOffset or 10
+                    local height = Config.HoverOffset or 9
                     if head and hrp and head:IsA("BasePart") and hrp:IsA("BasePart") then
-                        height = math.abs(head.Position.Y - hrp.Position.Y) + (Config.HoverOffset or 10)
+                        height = math.abs(head.Position.Y - hrp.Position.Y) + (Config.HoverOffset or 9)
                     end
                     local hoverPos = npcPos + Vector3.new(0, height, 0)
                     if not hoverLockActive or hoverLockTarget ~= farmTarget.model then
@@ -2113,7 +2166,7 @@ if LocalPlayer.Character then
 end
 
 -- ========================================================
--- TELEPORT TO ISLAND (FIX ICE +18, SKY TỚI NPC)
+-- TELEPORT TO ISLAND
 -- ========================================================
 local function teleportToIsland(islandName, basePos)
     if islandName == "Sky" then
@@ -2138,7 +2191,7 @@ local function teleportToIsland(islandName, basePos)
 end
 
 -- ========================================================
--- UI V30.7
+-- UI V30.8
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2774,20 +2827,16 @@ local function buildUI()
     local HomePage = createPage("home")
     createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado PRO " .. VERSION)
     createActionRow(HomePage, "👁", "Mở mục Visual", "FULL ESP + Level + Health + Distance", function() setTab("visual") end)
-    createActionRow(HomePage, "🍬", "Mở mục Farm", "Auto Candy 5-100 / Max Level", function() setTab("combat") end)
+    createActionRow(HomePage, "⚡", "Mở mục Farm Max Level", "Auto Farm Max Level (Quest)", function() setTab("combat") end)
+    createActionRow(HomePage, "🍬", "Mở mục Farm Candy", "Auto Candy 5-100", function() setTab("combat") end)
     createActionRow(HomePage, "🥊", "Mở mục PvP", "Camera Lock (mặc định TẮT)", function() setTab("pvp") end)
     createActionRow(HomePage, "🌍", "Mở mục Teleport", "13 đảo + Kho Đồ", function() setTab("move") end)
     createActionRow(HomePage, "⚙", "Mở mục Misc", "Rương / Boss / Stats / Anti AFK", function() setTab("misc") end)
 
-    -- 2. FARM
+    -- 2. FARM (FIX V30.8: MAX LEVEL TRƯỚC CANDY)
     local FarmPage = createPage("combat")
-    createSectionHeader(FarmPage, "🍬", "Farm Candy (CHỈ Lv 5-100)")
-    createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Chỉ farm quái Lv 5-100 (không boss)", Config.AutoFarmCandy, function(v) Config.AutoFarmCandy = v end)
-    createToggleRow(FarmPage, "🗡", "Tự trang bị vũ khí", "Tự cầm vũ khí khi farm", Config.AutoEquipWeapon, function(v) Config.AutoEquipWeapon = v end)
-    createSliderRow(FarmPage, "🪂", "Độ Cao Bay", 5, 30, Config.HoverOffset, function(v) Config.HoverOffset = v end, true)
-    createSliderRow(FarmPage, "📏", "Tầm M1", 3, 15, Config.M1Reach, function(v) Config.M1Reach = v end, true)
 
-    createSectionHeader(FarmPage, "⚡", "Farm Max Level (Quest Logic)")
+    createSectionHeader(FarmPage, "⚡", "Farm Max Level (Quest Logic) - ƯU TIÊN TRƯỚC")
     createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "Farm quái thường theo quest (Lv 750 → Fountain)", Config.AutoFarmMaxLv, function(v)
         Config.AutoFarmMaxLv = v
         if v then
@@ -2798,6 +2847,12 @@ local function buildUI()
             releaseHoverLock()
         end
     end)
+
+    createSectionHeader(FarmPage, "🍬", "Farm Candy (CHỈ Lv 5-100)")
+    createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Chỉ farm quái Lv 5-100 (không boss)", Config.AutoFarmCandy, function(v) Config.AutoFarmCandy = v end)
+    createToggleRow(FarmPage, "🗡", "Tự trang bị vũ khí", "Tự cầm vũ khí khi farm", Config.AutoEquipWeapon, function(v) Config.AutoEquipWeapon = v end)
+    createSliderRow(FarmPage, "🪂", "Độ Cao Bay", 5, 30, Config.HoverOffset, function(v) Config.HoverOffset = v end, true)
+    createSliderRow(FarmPage, "📏", "Tầm M1", 3, 15, Config.M1Reach, function(v) Config.M1Reach = v end, true)
 
     createSectionHeader(FarmPage, "🗡", "Farm - Chọn Vũ Khí")
     createActionRow(FarmPage, "🗡", "Set vũ khí Farm: " .. Config.WeaponType, "Bấm để mở popup Kiếm / Melee / Fruit", function()
@@ -2986,9 +3041,8 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " - FULL CODE đã load!")
-print("   - Quest Giver ĐỘNG: vòng vàng + chữ 'Nhiệm vụ' vàng")
-print("   - Ice TP +18 (không kẹt đất)")
-print("   - Sky TP thẳng tới NPC Quest Giver")
-print("   - Level đọc từ PlayerGui.Main.Level")
-print("   - Quest remote: QuestRequest StartQuest + CommF_ ProQuestProgress")
-print("   - Abandon quest đặc biệt tự động")
+print("   - Click M1 ngoài màn hình (-10,-10) không bấm nhầm UI")
+print("   - Quest flow 4 bước: Quét NPC → Click NPC → Chọn quest đủ Level → Chấp nhận")
+print("   - HoverOffset = 9")
+print("   - Farm Max Level đặt TRƯỚC Farm Candy")
+print("   - Ice TP +18, Sky TP tới NPC Quest")
