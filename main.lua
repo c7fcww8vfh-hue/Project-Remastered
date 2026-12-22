@@ -1,8 +1,10 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V31.6 - CANDY FARM + FRUIT ESP
+    🛠️ NGPHU HUB V31.7 - CANDY FARM + FRUIT ESP (FIX LỌC)
     ========================================================
-    - ESP Trái Ác Quỷ dưới đất: Box vàng + Tên trái + Khoảng cách (m)
+    - ESP Trái Ác Quỷ: KHÔNG BOX, chỉ Tên + Khoảng cách (m)
+    - Chỉ lọc đồ vật có tên chứa "Fruit" dưới đất
+    - Loại bỏ Boss/NPC/Dealer/Spawn/Blox Fruit Shop/Vật phẩm cầm tay
     - Nút "TP tới Trái gần nhất" trong Misc
     - Auto Farm Candy Lv 5-100: TP tới quái + Hover Lock = 9
     - Click M1 góc dưới cùng bên trái / ngoài màn hình
@@ -38,7 +40,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V31.6"
+local VERSION = "V31.7"
 local CFG_FILE = "NGPHU_HUB_V31.cfg"
 
 -- ========================================================
@@ -60,7 +62,6 @@ local Config = {
     FruitESPEnabled    = true,
     FruitShowName      = true,
     FruitShowDistance  = true,
-    FruitBoxSize       = 34,
 
     ShowFOVCircle     = false,
     AimbotFOV         = 120,
@@ -190,16 +191,66 @@ local BOSS_NAMES = {
 }
 
 -- ========================================================
--- FRUIT KEYWORDS (Blox Fruits / Project Remasterizado)
+-- FRUIT FILTER (V31.7: CHỈ ĐỒ VẬT CÓ CHỮ "FRUIT" DƯỚI ĐẤT)
 -- ========================================================
-local FRUIT_KEYWORDS = {
-    "gomu","bara","sube","kilo","spin","chop","spring","bomb","smoke",
-    "spike","flame","ice","sand","dark","ghost","diamond","light","rubber",
-    "barrier","magma","quake","buddha","love","spider","sound","phoenix",
-    "portal","rumble","paw","gravity","dough","shadow","blizzard","sanguine",
-    "venom","control","spirit","dragon","leopard","kitsune","gas","rocket",
-    "blade","creation","trex","t-rex","fruit","trái","trai","human",
+local FRUIT_EXCLUDE = {
+    "spawn", "dealer", "shop", "cousin", "seller", "vendor",
+    "store", "blox", "sign", "label", "gui", "billboard",
+    "npc", "enemy", "boss", "quest", "portal", "chest",
+    "dark blade", "santa hat", "sword", "gun", "accessory",
 }
+
+local function isGroundFruitObject(obj)
+    if not obj or not obj.Parent then return false end
+    if not (obj:IsA("Tool") or obj:IsA("Model") or obj:IsA("BasePart")) then
+        return false
+    end
+
+    local nameLower = string.lower(tostring(obj.Name))
+    -- Bắt buộc phải có chữ "fruit"
+    if not nameLower:find("fruit", 1, true) then return false end
+
+    -- Loại trừ các tên không phải trái dưới đất
+    for _, ex in ipairs(FRUIT_EXCLUDE) do
+        if nameLower:find(ex, 1, true) then return false end
+    end
+
+    -- Không có Humanoid (loại boss/NPC)
+    if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+        return false
+    end
+
+    -- Không nằm trong Character / Backpack
+    local p = obj
+    while p and p ~= Workspace do
+        if p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") then
+            return false
+        end
+        if p.Name == "Backpack" then return false end
+        p = p.Parent
+    end
+
+    -- Không nằm trong NPCs / Enemies
+    p = obj.Parent
+    while p and p ~= Workspace do
+        local pn = string.lower(p.Name)
+        if pn == "npcs" or pn == "enemies" or pn == "characters" then
+            return false
+        end
+        p = p.Parent
+    end
+
+    return true
+end
+
+local function getFruitPosition(obj)
+    if obj:IsA("BasePart") then return obj.Position end
+    if obj:IsA("Model") or obj:IsA("Tool") then
+        local hp = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
+        if hp then return hp.Position end
+    end
+    return nil
+end
 
 local function getRemote(name)
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -469,47 +520,31 @@ local function isPureBossNPC(obj)
 end
 
 -- ========================================================
--- FRUIT DETECT (V31.6)
+-- FRUIT SCAN & VISUAL (V31.7: KHÔNG BOX, CHỈ TÊN + DIST)
 -- ========================================================
 local fruitCache = {}
 local fruitVisuals = {}
 
-local function isFruitName(name)
-    local n = string.lower(tostring(name))
-    for _, kw in ipairs(FRUIT_KEYWORDS) do
-        if n:find(kw, 1, true) then return true end
-    end
-    return false
-end
-
-local function isInsideCharacter(obj)
-    local p = obj.Parent
-    while p do
-        if p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") then
-            return true
-        end
-        p = p.Parent
-    end
-    return false
-end
-
-local function getFruitPosition(obj)
-    if obj:IsA("BasePart") then return obj.Position end
-    if obj:IsA("Model") or obj:IsA("Tool") then
-        local hp = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
-        if hp then return hp.Position end
-    end
-    return nil
-end
-
 local function scanFruitsForce()
     local list = {}
+    local seen = {}
     local ok = pcall(function()
         for _, obj in ipairs(Workspace:GetDescendants()) do
-            if obj:IsA("Tool") or obj:IsA("Model") or obj:IsA("BasePart") then
-                if isFruitName(obj.Name) and not isInsideCharacter(obj) then
+            if isGroundFruitObject(obj) then
+                -- Tránh trùng nếu BasePart nằm trong Tool/Model đã lấy
+                local parentIsFruit = false
+                local p = obj.Parent
+                while p and p ~= Workspace do
+                    if isGroundFruitObject(p) then
+                        parentIsFruit = true
+                        break
+                    end
+                    p = p.Parent
+                end
+                if not parentIsFruit and not seen[obj] then
                     local pos = getFruitPosition(obj)
                     if pos then
+                        seen[obj] = true
                         table.insert(list, { obj = obj, pos = pos, name = obj.Name })
                     end
                 end
@@ -521,46 +556,49 @@ local function scanFruitsForce()
 end
 
 local function createFruitVisual()
-    local box = Instance.new("Frame")
-    box.BackgroundTransparency = 1
-    box.BorderSizePixel = 0
-    box.ZIndex = 6
-    box.Parent = FruitESPContainer
-    local stroke = Instance.new("UIStroke", box)
-    stroke.Color = Config.ColorFruit
-    stroke.Thickness = 1.8
-    stroke.Transparency = 0.1
+    -- V31.7: KHÔNG BOX, chỉ Text Tên + Khoảng cách
+    local holder = Instance.new("Frame")
+    holder.BackgroundTransparency = 1
+    holder.BorderSizePixel = 0
+    holder.ZIndex = 7
+    holder.Size = UDim2.new(0, 120, 0, 30)
+    holder.Parent = FruitESPContainer
 
     local nameLbl = Instance.new("TextLabel")
     nameLbl.BackgroundTransparency = 1
+    nameLbl.Size = UDim2.new(1, 0, 0, 14)
+    nameLbl.Position = UDim2.new(0, 0, 0, 0)
     nameLbl.TextColor3 = Config.ColorFruitTxt
-    nameLbl.TextSize = 12
+    nameLbl.TextSize = 13
     nameLbl.Font = Enum.Font.GothamBold
-    nameLbl.TextStrokeTransparency = 0.3
+    nameLbl.TextStrokeTransparency = 0.25
+    nameLbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
     nameLbl.TextXAlignment = Enum.TextXAlignment.Center
-    nameLbl.ZIndex = 7
-    nameLbl.Parent = box
+    nameLbl.ZIndex = 8
+    nameLbl.Parent = holder
 
     local distLbl = Instance.new("TextLabel")
     distLbl.BackgroundTransparency = 1
+    distLbl.Size = UDim2.new(1, 0, 0, 13)
+    distLbl.Position = UDim2.new(0, 0, 0, 15)
     distLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     distLbl.TextSize = 11
     distLbl.Font = Enum.Font.GothamBold
-    distLbl.TextStrokeTransparency = 0.3
+    distLbl.TextStrokeTransparency = 0.25
+    distLbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
     distLbl.TextXAlignment = Enum.TextXAlignment.Center
-    distLbl.ZIndex = 7
-    distLbl.Parent = box
+    distLbl.ZIndex = 8
+    distLbl.Parent = holder
 
-    return { box = box, stroke = stroke, nameLbl = nameLbl, distLbl = distLbl }
+    return { holder = holder, nameLbl = nameLbl, distLbl = distLbl }
 end
 
 local function destroyFruitVisual(vis)
-    if vis and vis.box then
-        pcall(function() vis.box:Destroy() end)
+    if vis and vis.holder then
+        pcall(function() vis.holder:Destroy() end)
     end
 end
 
--- Scan loop cho fruit
 task.spawn(function()
     while true do
         task.wait(0.8)
@@ -831,7 +869,7 @@ local function equipWeaponOfType(weaponType)
 end
 
 -- ========================================================
--- ATTACK V31.6
+-- ATTACK V31.7
 -- ========================================================
 local function clickAttackSafe()
     if not VirtualInputManager then return end
@@ -950,7 +988,7 @@ local function openInventory(allowCameraTrick)
 end
 
 -- ========================================================
--- AUTO BUSO V31.6
+-- AUTO BUSO
 -- ========================================================
 local lastBusoTime = 0
 local function autoBusoTick()
@@ -1649,7 +1687,7 @@ RunService.RenderStepped:Connect(function()
     if vp.X <= 0 or vp.Y <= 0 then return end
     local cx, cy = vp.X / 2, vp.Y / 2
 
-    -- ===== VẼ ESP TRÁI ÁC QUỶ =====
+    -- ===== VẼ ESP TRÁI ÁC QUỶ (V31.7: KHÔNG BOX, CHỈ TEXT + DIST) =====
     if Config.FruitESPEnabled then
         local myRoot = getRoot(LocalPlayer)
         local myPos = myRoot and myRoot.Position or Vector3.zero
@@ -1666,21 +1704,15 @@ RunService.RenderStepped:Connect(function()
                         fruitVisuals[obj] = vis
                     end
                     seen[obj] = true
-                    local size = Config.FruitBoxSize or 34
-                    vis.box.Visible = true
-                    vis.box.Size = UDim2.fromOffset(size, size)
-                    vis.box.Position = UDim2.fromOffset(sp.X - size / 2, sp.Y - size / 2)
                     local dist = (pos - myPos).Magnitude
+                    vis.holder.Visible = true
+                    vis.holder.Position = UDim2.fromOffset(sp.X - 60, sp.Y - 16)
                     vis.nameLbl.Visible = Config.FruitShowName
-                    vis.nameLbl.Position = UDim2.new(0, -60, 0, -18)
-                    vis.nameLbl.Size = UDim2.new(1, 120, 0, 14)
                     vis.nameLbl.Text = obj.Name
                     vis.distLbl.Visible = Config.FruitShowDistance
-                    vis.distLbl.Position = UDim2.new(0, -60, 0, size + 2)
-                    vis.distLbl.Size = UDim2.new(1, 120, 0, 14)
                     vis.distLbl.Text = string.format("%dm", math.floor(dist))
                 else
-                    if vis then vis.box.Visible = false end
+                    if vis then vis.holder.Visible = false end
                 end
             end
         end
@@ -1979,7 +2011,7 @@ local function teleportToIsland(islandName, basePos)
 end
 
 -- ========================================================
--- UI V31.6
+-- UI V31.7
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2735,11 +2767,10 @@ local function buildUI()
 
     -- 6. VISUAL
     local VisualPage = createPage("visual")
-    createSectionHeader(VisualPage, "🍎", "ESP Trái Ác Quỷ (Dưới đất)")
-    createToggleRow(VisualPage, "🍎", "ESP Trái Ác Quỷ", "Box vàng + Tên trái + Khoảng cách", Config.FruitESPEnabled, function(v) Config.FruitESPEnabled = v end)
+    createSectionHeader(VisualPage, "🍎", "ESP Trái Ác Quỷ (Dưới đất - Không Box)")
+    createToggleRow(VisualPage, "🍎", "ESP Trái Ác Quỷ", "Chỉ hiện Tên + Khoảng cách (không box)", Config.FruitESPEnabled, function(v) Config.FruitESPEnabled = v end)
     createToggleRow(VisualPage, "📛", "Hiển thị tên trái", "Tên trái ác quỷ", Config.FruitShowName, function(v) Config.FruitShowName = v end)
     createToggleRow(VisualPage, "📏", "Hiển thị khoảng cách", "Khoảng cách tới trái (mét)", Config.FruitShowDistance, function(v) Config.FruitShowDistance = v end)
-    createSliderRow(VisualPage, "🔲", "Kích thước Box Trái", 16, 80, Config.FruitBoxSize, function(v) Config.FruitBoxSize = v end)
 
     createSectionHeader(VisualPage, "👁", "Visual - FULL ESP (All Players)")
     createToggleRow(VisualPage, "📦", "ESP", "Bật/tắt toàn bộ ESP", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
@@ -2852,10 +2883,8 @@ end
 pcall(buildUI)
 updateFOVCircle()
 
-print("✅ NGPHU HUB " .. VERSION .. " - CANDY FARM + FRUIT ESP đã load!")
-print("   - ESP Trái Ác Quỷ dưới đất: Box vàng + Tên + Khoảng cách (m)")
-print("   - Nút 'TP tới Trái gần nhất' trong Misc")
+print("✅ NGPHU HUB " .. VERSION .. " - CANDY FARM + FRUIT ESP (FIXED) đã load!")
+print("   - ESP Trái Ác Quỷ: KHÔNG BOX, chỉ Tên + Khoảng cách")
+print("   - Lọc chuẩn: chỉ đồ vật tên chứa 'Fruit' dưới đất, bỏ Boss/NPC/Spawn/Dealer")
 print("   - Auto Farm Candy Lv 5-100: TP tới quái + Hover Lock = 9")
-print("   - Click M1 góc dưới trái / ngoài màn hình")
-print("   - Auto Buso MẶC ĐỊNH BẬT")
-print("   - Load/Save Config trong mục Misc")
+print("   - Auto Buso MẶC ĐỊNH BẬT, Load/Save Config")
