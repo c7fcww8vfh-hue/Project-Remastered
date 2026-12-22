@@ -1,15 +1,14 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V31.4 - CANDY FARM ONLY (FIXED BAY + ĐÁNH)
+    🛠️ NGPHU HUB V31.5 - CANDY FARM ONLY (FIX CLICK CORNER)
     ========================================================
-    - BỎ hoàn toàn Auto Farm Max Level / Quest tự động
-    - Auto Farm Candy Lv 5-100:
-        + estimateNPCLevel theo vị trí đảo nếu tên quái lạ
-        + TP ngay tới quái + Hover Lock = 9
-        + Đánh: click giữa dưới + remote CM1 + CommE + E + Tool:Activate
+    - Click M1: góc dưới cùng bên trái (2, vp.Y-2) + ngoài màn hình (1, vp.Y+10)
+    - Đánh đủ 4 lớp: Tool:Activate + click corner + CM1/CommE + E
+    - Auto Farm Candy Lv 5-100: TP tới quái + Hover Lock = 9
+    - estimateNPCLevel theo vị trí đảo nếu tên quái lạ
     - Auto Buso mặc định BẬT
     - Load/Save Config
-    - ESP, PvP, Teleport, Mở Kho Đồ Từ Xa
+    - Đã BỎ hoàn toàn Auto Farm Max Level / Quest
     ========================================================
 ]]
 
@@ -40,7 +39,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V31.4"
+local VERSION = "V31.5"
 local CFG_FILE = "NGPHU_HUB_V31.cfg"
 
 -- ========================================================
@@ -81,7 +80,7 @@ local Config = {
     M1Reach           = 8.0,
     HoverOffset       = 9.0,
 
-    AutoBuso          = true,   -- MẶC ĐỊNH BẬT
+    AutoBuso          = true,
     AutoRemoteChest   = false,
     AutoChest         = false,
     AutoBoss          = false,
@@ -149,8 +148,6 @@ local function loadConfig()
     print("[Config] Đã load config đã lưu!")
     return true
 end
-
--- KHÔNG tự loadConfig() khi khởi động để giữ default (AutoBuso=true, AutoFarmCandy=false)
 
 -- ========================================================
 -- ISLAND DATA (cho Teleport + estimate level)
@@ -399,7 +396,6 @@ local function getNPCLevel(model)
     return nil
 end
 
--- V31.4: Ước lượng level theo vị trí đảo nếu tên quái lạ
 local function estimateNPCLevel(model)
     local lvl = getNPCLevel(model)
     if lvl then return lvl end
@@ -415,7 +411,6 @@ local function estimateNPCLevel(model)
         end
     end
     if bestIsland then
-        -- Lấy trung bình cộng min/max
         return math.floor((bestIsland.minLv + math.min(bestIsland.maxLv, 100)) / 2)
     end
     return nil
@@ -705,18 +700,23 @@ local function equipWeaponOfType(weaponType)
 end
 
 -- ========================================================
--- ATTACK V31.4: CLICK GIỮA DƯỚI + REMOTE CM1 + COMME + E
+-- ATTACK V31.5: CLICK GÓC DƯỚI TRÁI / NGOÀI MÀN HÌNH (GIẤU)
 -- ========================================================
 local function clickAttackSafe()
     if not VirtualInputManager then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
-    -- Vùng giữa dưới màn hình (60% chiều cao) — đất trống, không trúng UI/nút
-    local x = math.floor(vp.X * 0.5)
-    local y = math.floor(vp.Y * 0.6)
+
+    -- 1) Click sát góc dưới cùng bên trái (vùng trống, không trúng UI nào)
     pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
-        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(2, vp.Y - 2, 0, true, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(2, vp.Y - 2, 0, false, game, 0)
+    end)
+
+    -- 2) Dự phòng: click ra ngoài màn hình (giấu hoàn toàn)
+    pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(1, vp.Y + 10, 0, true, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(1, vp.Y + 10, 0, false, game, 0)
     end)
 end
 
@@ -753,7 +753,6 @@ local function performAttack()
         wType = classifyTool(current)
         pcall(function() current:Activate() end)
     else
-        -- Không có tool → đấm tay (Melee)
         wType = "Melee"
     end
     clickAttackSafe()
@@ -824,7 +823,7 @@ local function openInventory(allowCameraTrick)
 end
 
 -- ========================================================
--- AUTO BUSO V31.4 (MẶC ĐỊNH BẬT)
+-- AUTO BUSO V31.5 (MẶC ĐỊNH BẬT)
 -- ========================================================
 local lastBusoTime = 0
 local function autoBusoTick()
@@ -1001,7 +1000,6 @@ local function getAllEnemyModels(force)
     return list
 end
 
--- V31.4: quét quái Lv 5-100, fallback estimate level theo vị trí đảo
 local function scanCandyNPCs()
     local minLv = Config.CandyMinLevel or 5
     local maxLv = Config.CandyMaxLevel or 100
@@ -1160,7 +1158,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- FARM LOOP CHÍNH V31.4 (CHỈ CANDY)
+-- FARM LOOP CHÍNH V31.5 (CHỈ CANDY)
 -- ========================================================
 task.spawn(function()
     while true do
@@ -1806,7 +1804,7 @@ UserInputService.InputBegan:Connect(function(input, gp)
 end)
 
 -- ========================================================
--- TELEPORT TO ISLAND (không dùng NPC quest)
+-- TELEPORT TO ISLAND
 -- ========================================================
 local function teleportToIsland(islandName, basePos)
     local offset = TELEPORT_OVERRIDES[islandName] or Vector3.new(0, 5, 0)
@@ -1814,7 +1812,7 @@ local function teleportToIsland(islandName, basePos)
 end
 
 -- ========================================================
--- UI V31.4
+-- UI V31.5
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2458,12 +2456,8 @@ local function buildUI()
     createSectionHeader(FarmPage, "🍬", "Farm Candy (CHỈ Lv 5-100)")
     createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Tự tìm quái Lv 5-100 gần level nhất, TP tới và đánh", Config.AutoFarmCandy, function(v)
         Config.AutoFarmCandy = v
-        if v then
-            farmTarget = nil
-        end
-        if not v then
-            releaseHoverLock()
-        end
+        if v then farmTarget = nil end
+        if not v then releaseHoverLock() end
     end)
     createToggleRow(FarmPage, "🗡", "Tự trang bị vũ khí", "Tự cầm vũ khí khi farm", Config.AutoEquipWeapon, function(v) Config.AutoEquipWeapon = v end)
     createSliderRow(FarmPage, "🪂", "Độ Cao Bay", 5, 30, Config.HoverOffset, function(v) Config.HoverOffset = v end, true)
@@ -2667,7 +2661,7 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " - CANDY FARM ONLY đã load!")
-print("   - Đã BỎ Auto Farm Max Level / Quest tự động")
+print("   - M1 click góc dưới cùng bên trái (2, vp.Y-2) + ngoài màn hình (1, vp.Y+10)")
 print("   - Auto Farm Candy Lv 5-100: TP tới quái + Hover Lock = 9 + Đánh")
 print("   - estimateNPCLevel theo vị trí đảo nếu tên quái lạ")
 print("   - Auto Buso MẶC ĐỊNH BẬT")
