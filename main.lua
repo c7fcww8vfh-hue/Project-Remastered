@@ -1,16 +1,15 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V31.3 - OFFICIAL FULL CODE (FIXED QUEST + FARM)
+    🛠️ NGPHU HUB V31.4 - CANDY FARM ONLY (FIXED BAY + ĐÁNH)
     ========================================================
-    - Đọc đúng quest text từ Main.Quest (tránh nhầm "QUEST")
-    - Parse tên quái Việt ↔ Anh (Khỉ=Monkey, Vua Gorilla...)
-    - 4 bước nhận quest chuẩn + fallback remote CommF_/QuestRequest
-    - Tự farm ngay khi có quest (kể cả nhận thủ công)
-    - Auto Buso mặc định BẬT (CommF_ Buso + HasBuso)
-    - Auto Farm Max Level mặc định TẮT khi khởi động
-    - Nút Load Config + Save Config
-    - HoverOffset = 9, Ice TP +18, Sky TP tới NPC
-    - M1 click góc dưới ngoài màn hình (3, vp.Y-3) + CM1 + CommE
+    - BỎ hoàn toàn Auto Farm Max Level / Quest tự động
+    - Auto Farm Candy Lv 5-100:
+        + estimateNPCLevel theo vị trí đảo nếu tên quái lạ
+        + TP ngay tới quái + Hover Lock = 9
+        + Đánh: click giữa dưới + remote CM1 + CommE + E + Tool:Activate
+    - Auto Buso mặc định BẬT
+    - Load/Save Config
+    - ESP, PvP, Teleport, Mở Kho Đồ Từ Xa
     ========================================================
 ]]
 
@@ -41,11 +40,11 @@ pcall(function()
     end
 end)
 
-local VERSION = "V31.3"
+local VERSION = "V31.4"
 local CFG_FILE = "NGPHU_HUB_V31.cfg"
 
 -- ========================================================
--- CONFIG MẶC ĐỊNH (AutoBuso = true, AutoFarmMaxLv = false)
+-- CONFIG
 -- ========================================================
 local Config = {
     ESPEnabled      = true,
@@ -73,15 +72,14 @@ local Config = {
     AimLockDuration   = 0.35,
     Camera_AimHeightRatio = 0.7,
 
+    -- FARM CANDY ONLY
     AutoFarmCandy     = false,
     CandyMinLevel     = 5,
     CandyMaxLevel     = 100,
-
-    AutoFarmMaxLv     = false,  -- MẶC ĐỊNH TẮT
     AutoEquipWeapon   = true,
     WeaponType        = "Sword",
     M1Reach           = 8.0,
-    HoverOffset       = 9.0,    -- FIX: Độ cao bay = 9
+    HoverOffset       = 9.0,
 
     AutoBuso          = true,   -- MẶC ĐỊNH BẬT
     AutoRemoteChest   = false,
@@ -152,84 +150,28 @@ local function loadConfig()
     return true
 end
 
--- KHÔNG tự loadConfig() khi khởi động để giữ đúng default (AutoBuso=true, AutoFarmMaxLv=false)
+-- KHÔNG tự loadConfig() khi khởi động để giữ default (AutoBuso=true, AutoFarmCandy=false)
 
 -- ========================================================
--- ENEMY ALIASES (VIỆT ↔ ANH)
--- ========================================================
-local ENEMY_ALIASES = {
-    ["Khỉ"] = "Monkey", ["Khi"] = "Monkey", ["Con khỉ"] = "Monkey", ["Monkey"] = "Monkey",
-    ["Khỉ đột"] = "Gorilla", ["Khi dot"] = "Gorilla", ["Gorilla"] = "Gorilla",
-    ["Vua Gorilla"] = "The Gorilla King", ["Vua khi dot"] = "The Gorilla King", ["The Gorilla King"] = "The Gorilla King",
-    ["Cướp"] = "Bandit", ["Cuop"] = "Bandit", ["Bandit"] = "Bandit",
-    ["Cướp biển"] = "Pirate", ["Cuop bien"] = "Pirate", ["Pirate"] = "Pirate",
-    ["Cướp sa mạc"] = "Desert Bandit", ["Desert Bandit"] = "Desert Bandit",
-    ["Cướp tuyết"] = "Snow Bandit", ["Snow Bandit"] = "Snow Bandit",
-    ["Người tuyết"] = "Snowman", ["Snowman"] = "Snowman",
-    ["Yeti"] = "Yeti",
-    ["Hạ sĩ quan"] = "Chief Petty Officer", ["Chief Petty Officer"] = "Chief Petty Officer",
-    ["Phó đô đốc"] = "Vice Admiral", ["Vice Admiral"] = "Vice Admiral",
-    ["Cướp trời"] = "Sky Bandit", ["Sky Bandit"] = "Sky Bandit",
-    ["Chúa tể bóng tối"] = "Dark Master", ["Dark Master"] = "Dark Master",
-    ["Đấu sĩ"] = "Gladiator", ["Gladiator"] = "Gladiator",
-    ["Chiến binh Toga"] = "Toga Warrior", ["Toga Warrior"] = "Toga Warrior",
-    ["Lính quân đội"] = "Military Soldier", ["Military Soldier"] = "Military Soldier",
-    ["Gián điệp quân đội"] = "Military Spy", ["Military Spy"] = "Military Spy",
-    ["Đô đốc Magma"] = "Magma Admiral", ["Magma Admiral"] = "Magma Admiral",
-    ["Chiến binh người cá"] = "Fishman Warrior", ["Fishman Warrior"] = "Fishman Warrior",
-    ["Lính người cá"] = "Fishman Commando", ["Fishman Commando"] = "Fishman Commando",
-    ["Lãnh chúa người cá"] = "Fishman Lord", ["Fishman Lord"] = "Fishman Lord",
-    ["Vệ binh của Chúa"] = "God's Guard", ["God's Guard"] = "God's Guard",
-    ["Shanda"] = "Shanda",
-    ["Đội hoàng gia"] = "Royal Squad", ["Royal Squad"] = "Royal Squad",
-    ["Lính hoàng gia"] = "Royal Soldier", ["Royal Soldier"] = "Royal Soldier",
-    ["Wysper"] = "Wysper",
-    ["Thần Sấm"] = "Thunder God", ["Thunder God"] = "Thunder God",
-    ["Hải tặc Galley"] = "Galley Pirate", ["Galley Pirate"] = "Galley Pirate",
-    ["Thuyền trưởng Galley"] = "Galley Captain", ["Galley Captain"] = "Galley Captain",
-    ["Cyborg"] = "Cyborg",
-    ["Warden"] = "Warden", ["Chief Warden"] = "Chief Warden",
-    ["Tù nhân nguy hiểm"] = "Dangerous Prisoner", ["Dangerous Prisoner"] = "Dangerous Prisoner",
-    ["Bobby"] = "Bobby", ["Mob Leader"] = "Mob Leader",
-    ["The Saw"] = "The Saw", ["Brute"] = "Brute",
-}
-
--- ========================================================
--- ISLAND DATA
+-- ISLAND DATA (cho Teleport + estimate level)
 -- ========================================================
 local Islands = {
-    { name = "Windmill",   pos = Vector3.new(1068.1, 34.5, 1442.7),   minLv = 1,   maxLv = 10,  questEnemy = "Bandit",        questId = "BanditQuest1", questNum = 1 },
-    { name = "Jungle",     pos = Vector3.new(-1368.7, 62.2, -56.9),   minLv = 10,  maxLv = 40,  questEnemy = "Monkey",        questId = "MonkeyQuest",  questNum = 1 },
-    { name = "Pirate",     pos = Vector3.new(-1087.8, 44.6, 4148.4),  minLv = 40,  maxLv = 60,  questEnemy = "Pirate",        questId = "PirateQuest",  questNum = 1 },
-    { name = "Desert",     pos = Vector3.new(1216.3, 32.1, 4366.7),   minLv = 60,  maxLv = 90,  questEnemy = "Desert Bandit", questId = "DesertQuest",  questNum = 1 },
-    { name = "Ice",        pos = Vector3.new(1254.0, 7.1, -1464.8),   minLv = 90,  maxLv = 120, questEnemy = "Snow Bandit",   questId = "SnowQuest",    questNum = 1 },
-    { name = "MarineBase", pos = Vector3.new(-4934.1, 165.4, 4324.1), minLv = 120, maxLv = 150, questEnemy = "Chief Petty Officer", questId = "MarineQuest2", questNum = 1 },
-    { name = "Sky",        pos = Vector3.new(-5017.7, 357.8, -2391.3),minLv = 150, maxLv = 190, questEnemy = "Sky Bandit",    questId = "SkyQuest",     questNum = 1 },
-    { name = "Colosseum",  pos = Vector3.new(-1650.8, 56.7, -3169.9), minLv = 190, maxLv = 250, questEnemy = "Toga Warrior",  questId = "ColosseumQuest", questNum = 1 },
-    { name = "Magma",      pos = Vector3.new(-5563.2, 118.4, 8656.6), minLv = 250, maxLv = 350, questEnemy = "Military Soldier", questId = "MagmaQuest", questNum = 1 },
-    { name = "Fishmen",    pos = Vector3.new(61376.1, 143.5, 1415.8), minLv = 350, maxLv = 450, questEnemy = "Fishman Warrior", questId = "FishmanQuest", questNum = 1 },
-    { name = "SkyArea1",   pos = Vector3.new(-4662.9, 907.1, -1777.5),minLv = 450, maxLv = 575, questEnemy = "God's Guard",   questId = "SkyQuest",     questNum = 2 },
-    { name = "SkyArea2",   pos = Vector3.new(-7822.0, 5645.8, -1457.7),minLv = 575,maxLv = 700, questEnemy = "Shanda",        questId = "SkyQuest",     questNum = 3 },
-    { name = "Fountain",   pos = Vector3.new(5713.7, 281.5, 4392.4),  minLv = 700, maxLv = 750, questEnemy = "Galley Pirate", questId = "FountainQuest", questNum = 1 },
+    { name = "Windmill",   pos = Vector3.new(1068.1, 34.5, 1442.7),   minLv = 1,   maxLv = 10  },
+    { name = "Jungle",     pos = Vector3.new(-1368.7, 62.2, -56.9),   minLv = 10,  maxLv = 40  },
+    { name = "Pirate",     pos = Vector3.new(-1087.8, 44.6, 4148.4),  minLv = 40,  maxLv = 60  },
+    { name = "Desert",     pos = Vector3.new(1216.3, 32.1, 4366.7),   minLv = 60,  maxLv = 90  },
+    { name = "Ice",        pos = Vector3.new(1254.0, 7.1, -1464.8),   minLv = 90,  maxLv = 120 },
+    { name = "MarineBase", pos = Vector3.new(-4934.1, 165.4, 4324.1), minLv = 120, maxLv = 150 },
+    { name = "Sky",        pos = Vector3.new(-5017.7, 357.8, -2391.3),minLv = 150, maxLv = 190 },
+    { name = "Colosseum",  pos = Vector3.new(-1650.8, 56.7, -3169.9), minLv = 190, maxLv = 250 },
+    { name = "Magma",      pos = Vector3.new(-5563.2, 118.4, 8656.6), minLv = 250, maxLv = 350 },
+    { name = "Fishmen",    pos = Vector3.new(61376.1, 143.5, 1415.8), minLv = 350, maxLv = 450 },
+    { name = "SkyArea1",   pos = Vector3.new(-4662.9, 907.1, -1777.5),minLv = 450, maxLv = 575 },
+    { name = "SkyArea2",   pos = Vector3.new(-7822.0, 5645.8, -1457.7),minLv = 575,maxLv = 700 },
+    { name = "Fountain",   pos = Vector3.new(5713.7, 281.5, 4392.4),  minLv = 700, maxLv = 750 },
 }
 
 local KHO_DO_POS = Vector3.new(-673.2, 6.4, 1606.6)
-
-local QUEST_GIVERS = {
-    ["Windmill"]   = { npc = "bandit quest giver",    enemy = "Bandit" },
-    ["Jungle"]     = { npc = "adventurer",             enemy = "Monkey" },
-    ["Pirate"]     = { npc = "pirate adventurer",      enemy = "Pirate" },
-    ["Desert"]     = { npc = "desert adventurer",      enemy = "Desert Bandit" },
-    ["Ice"]        = { npc = "villager",               enemy = "Snow Bandit" },
-    ["MarineBase"] = { npc = "marine",                 enemy = "Chief Petty Officer" },
-    ["Sky"]        = { npc = "sky adventurer",         enemy = "Sky Bandit" },
-    ["Colosseum"]  = { npc = "colosseum quest giver",  enemy = "Toga Warrior" },
-    ["Magma"]      = { npc = "the mayor",              enemy = "Military Soldier" },
-    ["Fishmen"]    = { npc = "king neptune",           enemy = "Fishman Warrior" },
-    ["SkyArea1"]   = { npc = "sky quest giver",        enemy = "God's Guard" },
-    ["SkyArea2"]   = { npc = "sky quest giver 2",      enemy = "Shanda" },
-    ["Fountain"]   = { npc = "freezeburg quest giver", enemy = "Galley Pirate" },
-}
 
 local TELEPORT_OVERRIDES = {
     Ice      = Vector3.new(0, 18, 0),
@@ -457,6 +399,28 @@ local function getNPCLevel(model)
     return nil
 end
 
+-- V31.4: Ước lượng level theo vị trí đảo nếu tên quái lạ
+local function estimateNPCLevel(model)
+    local lvl = getNPCLevel(model)
+    if lvl then return lvl end
+    local pos = getNPCPos(model)
+    if not pos then return nil end
+    local bestIsland, bestDist = nil, math.huge
+    for _, isl in ipairs(Islands) do
+        if isl.minLv <= 100 then
+            local d = (pos - isl.pos).Magnitude
+            if d < bestDist and d < 500 then
+                bestIsland, bestDist = isl, d
+            end
+        end
+    end
+    if bestIsland then
+        -- Lấy trung bình cộng min/max
+        return math.floor((bestIsland.minLv + math.min(bestIsland.maxLv, 100)) / 2)
+    end
+    return nil
+end
+
 local function isBossNPC(obj)
     local n = string.lower(obj.Name)
     for _, boss in ipairs(BOSS_NAMES) do
@@ -483,46 +447,6 @@ local function getNPCPos(model)
         if d:IsA("BasePart") then return d.Position end
     end
     return nil
-end
-
--- ========================================================
--- NORMALIZE + WORD MATCH
--- ========================================================
-local function normalizeString(s)
-    local str = string.lower(tostring(s))
-    str = str:gsub("á","a"):gsub("à","a"):gsub("ả","a"):gsub("ã","a"):gsub("ạ","a")
-    str = str:gsub("ă","a"):gsub("â","a")
-    str = str:gsub("é","e"):gsub("è","e"):gsub("ẻ","e"):gsub("ẽ","e"):gsub("ẹ","e")
-    str = str:gsub("ê","e")
-    str = str:gsub("í","i"):gsub("ì","i"):gsub("ỉ","i"):gsub("ĩ","i"):gsub("ị","i")
-    str = str:gsub("ó","o"):gsub("ò","o"):gsub("ỏ","o"):gsub("õ","o"):gsub("ọ","o")
-    str = str:gsub("ô","o"):gsub("ơ","o")
-    str = str:gsub("ú","u"):gsub("ù","u"):gsub("ủ","u"):gsub("ũ","u"):gsub("ụ","u")
-    str = str:gsub("ư","u")
-    str = str:gsub("ý","y"):gsub("ỳ","y"):gsub("ỷ","y"):gsub("ỹ","y"):gsub("ỵ","y")
-    str = str:gsub("đ","d")
-    return str
-end
-
-local function containsWord(haystack, needle)
-    if not haystack or not needle or needle == "" then return false end
-    local pattern = "%f[%w]" .. needle:gsub("(%W)", "%%%1") .. "%f[%W]"
-    local ok, res = pcall(function() return haystack:find(pattern) end)
-    if ok and res then return true end
-    return haystack:find(needle, 1, true) ~= nil
-end
-
-local function getEnemyNameCandidates(enemyName)
-    local list = {}
-    local target = normalizeString(enemyName)
-    table.insert(list, target)
-    for alias, eng in pairs(ENEMY_ALIASES) do
-        local engNorm = normalizeString(eng)
-        if engNorm == target then
-            table.insert(list, normalizeString(alias))
-        end
-    end
-    return list
 end
 
 -- ========================================================
@@ -781,15 +705,18 @@ local function equipWeaponOfType(weaponType)
 end
 
 -- ========================================================
--- ATTACK V31.3: CLICK GÓC DƯỚI + REMOTE CM1 + COMME
+-- ATTACK V31.4: CLICK GIỮA DƯỚI + REMOTE CM1 + COMME + E
 -- ========================================================
-local function clickCornerOutside()
+local function clickAttackSafe()
     if not VirtualInputManager then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
+    -- Vùng giữa dưới màn hình (60% chiều cao) — đất trống, không trúng UI/nút
+    local x = math.floor(vp.X * 0.5)
+    local y = math.floor(vp.Y * 0.6)
     pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(3, vp.Y - 3, 0, true, game, 0)
-        VirtualInputManager:SendMouseButtonEvent(3, vp.Y - 3, 0, false, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 0)
     end)
 end
 
@@ -825,468 +752,15 @@ local function performAttack()
     if current then
         wType = classifyTool(current)
         pcall(function() current:Activate() end)
+    else
+        -- Không có tool → đấm tay (Melee)
+        wType = "Melee"
     end
-    clickCornerOutside()
+    clickAttackSafe()
     fireM1Remotes()
     if wType == "Melee" or wType == "Fruit" then
         pressAttackKey()
     end
-end
-
--- ========================================================
--- QUEST DETECT V31.3 (ĐỌC ĐÚNG TEXT TRONG MAIN.QUEST)
--- ========================================================
-local function getQuestPanel()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    local main = pg and pg:FindFirstChild("Main")
-    return main and main:FindFirstChild("Quest")
-end
-
--- Thu thập toàn bộ text của quest hiện tại
-local function getActiveQuestInfo()
-    local q = getQuestPanel()
-    if not q then return false, {}, "" end
-    if not q.Visible then return false, {}, "" end
-
-    local texts = {}
-    for _, d in ipairs(q:GetDescendants()) do
-        if d:IsA("TextLabel") then
-            local t = tostring(d.Text or "")
-            local tl = string.lower(t)
-            if t ~= "" and tl ~= "quest" and tl ~= "nhiệm vụ" and tl ~= "nhiem vu"
-            and not tl:find("reward") and not tl:find("phần thưởng")
-            and not tl:find("exp") and not tl:find("$") then
-                table.insert(texts, t)
-            end
-        end
-    end
-    local joined = table.concat(texts, " | ")
-    return (#texts > 0), texts, joined
-end
-
-local function isSpecialQuest()
-    local active, _, joined = getActiveQuestInfo()
-    if not active then return false end
-    local txt = normalizeString(joined)
-    return txt:find("easter", 1, true) or txt:find("egg", 1, true)
-        or txt:find("collect", 1, true) or txt:find("deliver", 1, true)
-end
-
--- Trích xuất tên quái từ quest text (VD: "Tiêu diệt 6 Khỉ (0/6)" -> "Khỉ")
-local function extractEnemyFromQuestText(joinedText)
-    if not joinedText or joinedText == "" then return nil end
-
-    -- Pattern tiếng Việt: Tiêu diệt X <TênQuái>
-    local vi = joinedText:match("Tiêu diệt %d+ ([^%(]+)")
-    if not vi then vi = joinedText:match("tiêu diệt %d+ ([^%(]+)") end
-    if vi then
-        vi = vi:gsub("^%s+", ""):gsub("%s+$", "")
-        if vi ~= "" then return vi end
-    end
-
-    -- Pattern tiếng Anh: Defeat X <EnemyName>
-    local en = joinedText:match("Defeat %d+ ([^%(]+)")
-    if not en then en = joinedText:match("defeat %d+ ([^%(]+)") end
-    if en then
-        en = en:gsub("^%s+", ""):gsub("%s+$", "")
-        if en ~= "" then return en end
-    end
-
-    -- Fallback: dò alias
-    local norm = normalizeString(joinedText)
-    for alias, eng in pairs(ENEMY_ALIASES) do
-        local na = normalizeString(alias)
-        if containsWord(norm, na) then
-            return eng
-        end
-    end
-    return nil
-end
-
--- Lấy enemy hiện tại từ quest đang active
-local function getCurrentQuestEnemy()
-    local active, _, joined = getActiveQuestInfo()
-    if not active then return nil end
-    local enemy = extractEnemyFromQuestText(joined)
-    if enemy then return enemy end
-    -- Dò trong text xem có khớp enemy nào của ENEMY_ALIASES
-    local norm = normalizeString(joined)
-    for alias, eng in pairs(ENEMY_ALIASES) do
-        if containsWord(norm, normalizeString(alias)) then
-            return eng
-        end
-    end
-    return nil
-end
-
--- Kiểm tra quest active có phải cho enemyName không (cả Việt lẫn Anh)
-local function isQuestActiveFor(enemyName)
-    local active, _, joined = getActiveQuestInfo()
-    if not active then return false end
-    local joinedNorm = normalizeString(joined)
-    local candidates = getEnemyNameCandidates(enemyName)
-    for _, cand in ipairs(candidates) do
-        if containsWord(joinedNorm, cand) then return true end
-    end
-    return false
-end
-
-local function clickUIButton(btn)
-    if not btn or not VirtualInputManager then return false end
-    local ok, pos = pcall(function()
-        local p = btn.AbsolutePosition
-        local s = btn.AbsoluteSize
-        return Vector2.new(p.X + s.X / 2, p.Y + s.Y / 2)
-    end)
-    if not ok or not pos then return false end
-    pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
-        task.wait(0.08)
-        VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
-    end)
-    return true
-end
-
-local function isYellowColor(c)
-    return c and c.R > 0.72 and c.G > 0.55 and c.B < 0.45
-end
-
-local function hasQuestIndicator(model)
-    if not model or not model.Parent then return false end
-    for _, d in ipairs(model:GetDescendants()) do
-        if d:IsA("Highlight") then
-            if isYellowColor(d.FillColor) or isYellowColor(d.OutlineColor) then return true end
-        elseif d:IsA("SelectionBox") then
-            if isYellowColor(d.Color) then return true end
-        elseif d:IsA("BasePart") then
-            local n = string.lower(d.Name)
-            if (n:find("circle") or n:find("ring") or n:find("aura")
-               or n:find("indicator") or n:find("vong") or n:find("quest"))
-               and (isYellowColor(d.Color) or isYellowColor(d.BrickColor.Color)) then
-                return true
-            end
-        end
-    end
-    for _, d in ipairs(model:GetDescendants()) do
-        if d:IsA("BillboardGui") then
-            for _, sub in ipairs(d:GetDescendants()) do
-                if sub:IsA("TextLabel") and sub.Visible then
-                    local txt = string.lower(tostring(sub.Text))
-                    if (txt:find("nhiệm vụ") or txt:find("nhiem vu") or txt:find("quest"))
-                    and isYellowColor(sub.TextColor3) then
-                        return true
-                    end
-                end
-            end
-        elseif d:IsA("TextLabel") and d.Visible then
-            local txt = string.lower(tostring(d.Text))
-            if (txt:find("nhiệm vụ") or txt:find("nhiem vu") or txt:find("quest"))
-            and isYellowColor(d.TextColor3) then
-                return true
-            end
-        end
-    end
-    return false
-end
-
--- Tìm NPC Quest Giver đúng đảo
-local function findQuestGiverNPC(islandInfo)
-    local myRoot = getRoot(LocalPlayer)
-    if not myRoot then return nil end
-    local myPos = myRoot.Position
-    local targetPos = islandInfo and islandInfo.pos or myPos
-    local best, bestDist = nil, math.huge
-
-    local function consider(obj)
-        if not obj or not obj.Parent then return end
-        if not obj:IsA("Model") then return end
-        if not obj:FindFirstChildOfClass("Humanoid") then return end
-        local pos = getNPCPos(obj)
-        if not pos then return end
-        local dIsland = (pos - targetPos).Magnitude
-        if dIsland > 600 then return end
-        local isIndicator = hasQuestIndicator(obj)
-        local nameLower = string.lower(obj.Name)
-        local isNameMatch = false
-        if islandInfo and QUEST_GIVERS[islandInfo.name] then
-            local qg = QUEST_GIVERS[islandInfo.name]
-            if nameLower:find(qg.npc, 1, true) or nameLower:find("adventure") or nameLower:find("quest") then
-                isNameMatch = true
-            end
-        end
-        if isIndicator or isNameMatch then
-            local score = (isIndicator and 1000 or 0) + (isNameMatch and 500 or 0) - dIsland * 0.1
-            if score > -bestDist then
-                -- chọn theo score cao nhất
-            end
-            local dPlayer = (pos - myPos).Magnitude
-            if isIndicator and dPlayer < bestDist then
-                best, bestDist = obj, dPlayer
-            elseif not best and isNameMatch and dPlayer < bestDist then
-                best, bestDist = obj, dPlayer
-            end
-        end
-    end
-
-    local mapFolder = Workspace:FindFirstChild("Map")
-    if mapFolder and islandInfo then
-        local islandModel = mapFolder:FindFirstChild(islandInfo.name)
-        if islandModel then
-            for _, d in ipairs(islandModel:GetDescendants()) do
-                if d:IsA("Model") then consider(d) end
-            end
-        end
-    end
-    if not best then
-        local npcs = Workspace:FindFirstChild("NPCs")
-        if npcs then
-            for _, d in ipairs(npcs:GetDescendants()) do
-                if d:IsA("Model") then consider(d) end
-            end
-        end
-    end
-    if not best then
-        for _, folderName in ipairs({"Map", "Enemies"}) do
-            local folder = Workspace:FindFirstChild(folderName)
-            if folder then
-                for _, d in ipairs(folder:GetDescendants()) do
-                    if d:IsA("Model") then consider(d) end
-                end
-            end
-        end
-    end
-    return best
-end
-
--- Tương tác mở bảng nhiệm vụ NPC (đa cách + chờ)
-local function interactWithNPC(npcModel)
-    if not npcModel then return false end
-    local pos = getNPCPos(npcModel)
-    if not pos then return false end
-
-    local anyPrompt = false
-    for _, d in ipairs(npcModel:GetDescendants()) do
-        if d:IsA("ProximityPrompt") then
-            anyPrompt = true
-            pcall(function()
-                if firesignal then
-                    firesignal(d.PromptButtonHoldBegan)
-                    task.wait(0.08)
-                    firesignal(d.PromptButtonHoldEnded)
-                    firesignal(d.Triggered)
-                end
-            end)
-            task.wait(0.15)
-        elseif d:IsA("ClickDetector") then
-            pcall(function()
-                if fireclickdetector then fireclickdetector(d) end
-            end)
-            task.wait(0.15)
-        end
-    end
-
-    -- Gửi phím E (Blox Fruits interact)
-    if VirtualInputManager then
-        pcall(function()
-            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-            task.wait(0.08)
-            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-        end)
-    end
-
-    -- Xoay camera tạm và click vào NPC
-    if VirtualInputManager then
-        local camPos = Camera.CFrame.Position
-        pcall(function() Camera.CFrame = CFrame.lookAt(camPos, pos) end)
-        local sp = Camera:WorldToViewportPoint(pos + Vector3.new(0, 3, 0))
-        if sp.Z > 0 then
-            pcall(function()
-                VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
-                task.wait(0.08)
-                VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
-            end)
-        end
-    end
-    return true
-end
-
--- Chọn nút nhiệm vụ trong bảng Dialogue (khớp exact enemy, tránh Khỉ vs Khỉ đột)
-local function selectQuestButtonInDialogue(targetEnemyName)
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    if not pg then return nil end
-
-    local buttons = {}
-    for _, d in ipairs(pg:GetDescendants()) do
-        if d:IsA("TextButton") and d.Visible then
-            local txt = tostring(d.Text or "")
-            local tl = string.lower(txt)
-            if txt ~= "" and txt ~= "x"
-            and not tl:find("chấp nhận") and not tl:find("accept")
-            and not tl:find("quay lại") and not tl:find("return")
-            and not tl:find("không sao") and not tl:find("close")
-            and not tl:find("đóng") then
-                table.insert(buttons, d)
-            end
-        end
-    end
-
-    if #buttons == 0 then return nil end
-
-    local candidates = getEnemyNameCandidates(targetEnemyName)
-    local bestBtn, bestScore = nil, -1
-
-    for _, btn in ipairs(buttons) do
-        local btnNorm = normalizeString(tostring(btn.Text or ""))
-        local score = 0
-        -- Exact match ưu tiên cao nhất (Khỉ != Khỉ đột)
-        for _, cand in ipairs(candidates) do
-            if btnNorm == cand then
-                score = score + 500
-            elseif containsWord(btnNorm, cand) then
-                score = score + 100
-            end
-        end
-        if score > bestScore then
-            bestScore = score
-            bestBtn = btn
-        end
-    end
-
-    if bestBtn and bestScore > 0 then
-        clickUIButton(bestBtn)
-        print("[Quest] Chọn nút:", bestBtn.Text)
-        return bestBtn
-    end
-    return nil
-end
-
-local function clickChapNhanButton()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    if not pg then return false end
-    for _, d in ipairs(pg:GetDescendants()) do
-        if d:IsA("TextButton") and d.Visible then
-            local txt = string.lower(tostring(d.Text or ""))
-            if txt:find("chấp nhận") or txt:find("accept") then
-                if clickUIButton(d) then
-                    print("[Quest] Đã click Chấp nhận")
-                    return true
-                end
-            end
-        end
-    end
-    return false
-end
-
-local function clickCloseDialogButton()
-    local pg = LocalPlayer:FindFirstChild("PlayerGui")
-    if not pg then return false end
-    for _, d in ipairs(pg:GetDescendants()) do
-        if d:IsA("TextButton") and d.Visible then
-            local txt = string.lower(tostring(d.Text or ""))
-            if txt:find("không sao") or txt:find("quay lại") then
-                if clickUIButton(d) then return true end
-            end
-        end
-    end
-    return false
-end
-
-local function abandonQuestProRemaster()
-    pcall(function()
-        local cr = getRemote("CommF__")
-        if cr then cr:InvokeServer("AbandonQuest") end
-    end)
-    pcall(function()
-        local commF = getRemote("CommF_")
-        if commF then commF:InvokeServer("AbandonQuest") end
-    end)
-end
-
--- Nhận quest qua remote trực tiếp (Blox Fruits style + Project Remasterizado)
-local function startQuestViaRemote(islandInfo)
-    local qg = QUEST_GIVERS[islandInfo.name]
-    if not qg then return end
-
-    pcall(function()
-        local qr = getRemote("QuestRequest")
-        if qr then
-            qr:InvokeServer("StartQuest", {
-                Quest = islandInfo.questId or qg.npc,
-                Enemy = qg.enemy,
-            })
-        end
-    end)
-    pcall(function()
-        local sq = getRemote("StartQuest")
-        if sq then
-            sq:InvokeServer(islandInfo.questId or qg.npc, islandInfo.questNum or 1)
-        end
-    end)
-    pcall(function()
-        local commF = getRemote("CommF_")
-        if commF then
-            commF:InvokeServer("StartQuest", islandInfo.questId or qg.npc, islandInfo.questNum or 1)
-        end
-    end)
-    pcall(function()
-        local commF2 = getRemote("CommF__")
-        if commF2 then commF2:InvokeServer("ProQuestProgress") end
-    end)
-end
-
--- Quy trình 4 bước nhận quest hoàn chỉnh
-local function acceptQuestForIsland(islandInfo)
-    local qg = QUEST_GIVERS[islandInfo.name]
-    if not qg then return false end
-
-    local qNPC = findQuestGiverNPC(islandInfo)
-    if not qNPC then
-        print("[Quest] Không tìm thấy NPC Quest Giver trên", islandInfo.name)
-        startQuestViaRemote(islandInfo)
-        return false
-    end
-
-    local pos = getNPCPos(qNPC)
-    if not pos then return false end
-
-    local root = getRoot(LocalPlayer)
-    if root and (pos - root.Position).Magnitude > 7 then
-        local offset = TELEPORT_OVERRIDES[islandInfo.name] or Vector3.new(0, 5, 0)
-        teleportToPosition(pos + offset)
-        task.wait(0.6)
-    end
-
-    -- Thử 2 lần: mở bảng -> chọn nút quest -> chấp nhận
-    for attempt = 1, 2 do
-        interactWithNPC(qNPC)
-        task.wait(0.7)
-
-        local chosen = selectQuestButtonInDialogue(qg.enemy)
-        if chosen then
-            task.wait(0.5)
-            if clickChapNhanButton() then
-                task.wait(0.4)
-                local active = getActiveQuestInfo()
-                if active then
-                    print("[Quest] Nhận quest thành công:", qg.enemy)
-                    return true
-                end
-            end
-        end
-        task.wait(0.3)
-    end
-
-    -- Fallback remote nếu UI thất bại
-    startQuestViaRemote(islandInfo)
-    task.wait(0.4)
-    local active = getActiveQuestInfo()
-    if active then
-        print("[Quest] Nhận quest qua remote:", qg.enemy)
-        return true
-    end
-
-    clickCloseDialogButton()
-    return false
 end
 
 -- ========================================================
@@ -1350,7 +824,7 @@ local function openInventory(allowCameraTrick)
 end
 
 -- ========================================================
--- AUTO BUSO V31.3 (MẶC ĐỊNH BẬT)
+-- AUTO BUSO V31.4 (MẶC ĐỊNH BẬT)
 -- ========================================================
 local lastBusoTime = 0
 local function autoBusoTick()
@@ -1527,18 +1001,23 @@ local function getAllEnemyModels(force)
     return list
 end
 
-local function scanNormalNPCsByLevel(minLv, maxLv, playerLv)
+-- V31.4: quét quái Lv 5-100, fallback estimate level theo vị trí đảo
+local function scanCandyNPCs()
+    local minLv = Config.CandyMinLevel or 5
+    local maxLv = Config.CandyMaxLevel or 100
+    local playerLv = getPlayerLevel(LocalPlayer)
     local results = {}
     local all = getAllEnemyModels()
     local myRoot = getRoot(LocalPlayer)
     local myPos = myRoot and myRoot.Position or Vector3.zero
+
     for _, obj in ipairs(all) do
         if not isBossNPC(obj) then
             local pos = getNPCPos(obj)
             if pos then
-                local lvl = getNPCLevel(obj)
+                local lvl = estimateNPCLevel(obj)
                 if lvl and lvl >= minLv and lvl <= maxLv then
-                    local lvlDiff = playerLv and math.abs(lvl - playerLv) or 0
+                    local lvlDiff = math.abs(lvl - playerLv)
                     local posDiff = (pos - myPos).Magnitude
                     table.insert(results, {
                         model = obj, pos = pos, level = lvl,
@@ -1551,179 +1030,20 @@ local function scanNormalNPCsByLevel(minLv, maxLv, playerLv)
     return results
 end
 
--- Tìm quái theo tên enemy (cả Việt lẫn Anh), khớp chính xác để tránh Khỉ vs Khỉ đột
-local function findEnemyByQuestName(enemyName)
-    local myRoot = getRoot(LocalPlayer)
-    if not myRoot then return nil end
-    local myPos = myRoot.Position
-    local candidates = getEnemyNameCandidates(enemyName)
-    local all = getAllEnemyModels()
-
-    -- Pass 1: exact match hoặc word match chuẩn
-    local bestExact, bestExactDist = nil, math.huge
-    local bestPartial, bestPartialDist = nil, math.huge
-
-    for _, obj in ipairs(all) do
-        local nNorm = normalizeString(obj.Name)
-        local pos = getNPCPos(obj)
-        if pos then
-            local d = (pos - myPos).Magnitude
-            local isExact = false
-            local isPartial = false
-            for _, cand in ipairs(candidates) do
-                if nNorm == cand then
-                    isExact = true
-                    break
-                elseif containsWord(nNorm, cand) then
-                    isPartial = true
-                end
-            end
-            -- Tránh nhầm Khỉ với Khỉ đột nếu cand là "khi"
-            if isPartial and nNorm:find("khi dot", 1, true) then
-                local targetIsGorilla = false
-                for _, cand in ipairs(candidates) do
-                    if cand:find("gorilla") or cand:find("khi dot") then targetIsGorilla = true end
-                end
-                if not targetIsGorilla then isPartial = false end
-            end
-
-            if isExact and d < bestExactDist then
-                bestExact, bestExactDist = obj, d
-            elseif isPartial and d < bestPartialDist then
-                bestPartial, bestPartialDist = obj, d
-            end
-        end
-    end
-
-    return bestExact or bestPartial
-end
-
--- Chọn đảo theo minLv cao nhất thỏa mãn level
-local function getIslandForLevel(playerLv)
-    local best, bestMin = nil, -1
-    for _, isl in ipairs(Islands) do
-        if isl.minLv > 0 and playerLv >= isl.minLv and playerLv <= isl.maxLv then
-            if isl.minLv > bestMin then
-                best, bestMin = isl, isl.minLv
-            end
-        end
-    end
-    if not best then
-        for _, isl in ipairs(Islands) do
-            if isl.minLv > 0 and playerLv >= isl.minLv then
-                if isl.minLv > bestMin then
-                    best, bestMin = isl, isl.minLv
-                end
-            end
-        end
-    end
-    return best
-end
-
 -- ========================================================
--- FARM LOGIC V31.3 (TỰ ĐỘNG QUÉT QUEST ĐÃ NHẬN + FARM)
+-- FARM CANDY STATE
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
 local farmLastEquip = 0
 local fastAttackLastTime = 0
-local questLastAction = 0
-local questLastAccept = 0
 local lastTeleportTime = 0
-local lastQuestEnemyForFarm = nil
-local lastFarmEnemyName = nil
-
-local function updateAutoFarmMaxLevel()
-    local now = os.clock()
-    if now - questLastAction < 0.6 then return end
-    questLastAction = now
-
-    local playerLv = getPlayerLevel(LocalPlayer)
-    local root = getRoot(LocalPlayer)
-    if not root then return end
-
-    -- 1. Quest sự kiện (Easter Egg...) → Abandon
-    if isSpecialQuest() then
-        abandonQuestProRemaster()
-        farmTarget = nil
-        lastQuestEnemyForFarm = nil
-        lastFarmEnemyName = nil
-        releaseHoverLock()
-        task.wait(0.4)
-        return
-    end
-
-    -- 2. KIỂM TRA QUEST ĐANG ACTIVE (kể cả nhận thủ công)
-    local active, _, joined = getActiveQuestInfo()
-    if active then
-        local enemyFromQuest = getCurrentQuestEnemy()
-        if enemyFromQuest then
-            lastFarmEnemyName = enemyFromQuest
-
-            -- Tìm quái khớp enemy của quest hiện tại
-            if not farmTarget or not farmTarget.model
-            or not farmTarget.model.Parent
-            or not farmTarget.model:FindFirstChildOfClass("Humanoid")
-            or farmTarget.model:FindFirstChildOfClass("Humanoid").Health <= 0 then
-                farmTarget = nil
-                local enemy = findEnemyByQuestName(enemyFromQuest)
-                if enemy then
-                    local pos = getNPCPos(enemy)
-                    if pos then
-                        farmTarget = { model = enemy, pos = pos, level = getNPCLevel(enemy) or playerLv }
-                        local hoverPos = pos + Vector3.new(0, Config.HoverOffset or 9, 0)
-                        teleportToPosition(hoverPos)
-                        setHoverLock(enemy, hoverPos)
-                        lastTeleportTime = now
-                        print("[Quest Farm] TP tới quái của quest:", enemy.Name, "(quest enemy:", enemyFromQuest, ")")
-                    end
-                end
-            end
-            return
-        end
-    end
-
-    -- 3. Không có quest active → tìm đảo theo level và nhận quest
-    farmTarget = nil
-    lastQuestEnemyForFarm = nil
-    releaseHoverLock()
-
-    local isl = getIslandForLevel(playerLv)
-    if playerLv >= 750 then
-        isl = findIslandByName("Fountain") or isl
-    end
-    if not isl or not isl.questEnemy then return end
-
-    local qNPC = findQuestGiverNPC(isl)
-    if qNPC then
-        local pos = getNPCPos(qNPC)
-        if pos then
-            local dist = (pos - root.Position).Magnitude
-            if dist > 8 then
-                local offset = TELEPORT_OVERRIDES[isl.name] or Vector3.new(0, 5, 0)
-                teleportToPosition(pos + offset)
-                task.wait(0.4)
-                return
-            end
-            if now - questLastAccept > 1.5 then
-                questLastAccept = now
-                acceptQuestForIsland(isl)
-            end
-        end
-    else
-        -- Không thấy NPC → TP về đảo
-        local offset = TELEPORT_OVERRIDES[isl.name] or Vector3.new(0, 5, 0)
-        if (isl.pos - root.Position).Magnitude > 80 then
-            teleportToPosition(isl.pos + offset)
-        end
-    end
-end
 
 -- Fast Attack
 task.spawn(function()
     while true do
         task.wait(0.005)
-        if not (Config.AutoFarmCandy or Config.AutoFarmMaxLv) then continue end
+        if not Config.AutoFarmCandy then continue end
         if not LocalPlayer.Character then continue end
         local now = os.clock()
         if now - fastAttackLastTime < 0.08 then continue end
@@ -1840,13 +1160,14 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- FARM LOOP CHÍNH V31.3
+-- FARM LOOP CHÍNH V31.4 (CHỈ CANDY)
 -- ========================================================
 task.spawn(function()
     while true do
         task.wait(0.12)
-        if not Config.AutoFarmCandy and not Config.AutoFarmMaxLv then
+        if not Config.AutoFarmCandy then
             releaseHoverLock()
+            farmTarget = nil
             continue
         end
         if not LocalPlayer.Character then
@@ -1861,38 +1182,31 @@ task.spawn(function()
             equipWeaponOfType(Config.WeaponType)
         end
 
-        local playerLv = getPlayerLevel(LocalPlayer)
-
-        if Config.AutoFarmMaxLv then
-            updateAutoFarmMaxLevel()
-        elseif Config.AutoFarmCandy then
-            if not farmTarget or not farmTarget.model
-            or not farmTarget.model.Parent
-            or not farmTarget.model:FindFirstChildOfClass("Humanoid")
-            or farmTarget.model:FindFirstChildOfClass("Humanoid").Health <= 0 then
-                farmTarget = nil
-                releaseHoverLock()
-                local minLv = Config.CandyMinLevel or 5
-                local maxLv = Config.CandyMaxLevel or 100
-                local list = scanNormalNPCsByLevel(minLv, maxLv, playerLv)
-                if #list > 0 then
-                    table.sort(list, function(a, b)
-                        if a.lvlDiff ~= b.lvlDiff then return a.lvlDiff < b.lvlDiff end
-                        return a.posDiff < b.posDiff
-                    end)
-                    local chosen = list[1]
-                    local hoverPos = chosen.pos + Vector3.new(0, Config.HoverOffset or 9, 0)
-                    teleportToPosition(hoverPos)
-                    farmTarget = chosen
-                    setHoverLock(chosen.model, hoverPos)
-                    lastTeleportTime = now
-                    print(string.format("[Candy] TP -> %s (Lv.%s, diff=%d)",
-                        chosen.model.Name, tostring(chosen.level), chosen.lvlDiff))
-                end
+        -- Tìm quái nếu chưa có hoặc quái chết
+        if not farmTarget or not farmTarget.model
+        or not farmTarget.model.Parent
+        or not farmTarget.model:FindFirstChildOfClass("Humanoid")
+        or farmTarget.model:FindFirstChildOfClass("Humanoid").Health <= 0 then
+            farmTarget = nil
+            releaseHoverLock()
+            local list = scanCandyNPCs()
+            if #list > 0 then
+                table.sort(list, function(a, b)
+                    if a.lvlDiff ~= b.lvlDiff then return a.lvlDiff < b.lvlDiff end
+                    return a.posDiff < b.posDiff
+                end)
+                local chosen = list[1]
+                local hoverPos = chosen.pos + Vector3.new(0, Config.HoverOffset or 9, 0)
+                teleportToPosition(hoverPos)
+                farmTarget = chosen
+                setHoverLock(chosen.model, hoverPos)
+                lastTeleportTime = now
+                print(string.format("[Candy] TP -> %s (Lv.%s, diff=%d)",
+                    chosen.model.Name, tostring(chosen.level), chosen.lvlDiff))
             end
         end
 
-        -- Đánh đòn chung
+        -- Đánh quái
         if farmTarget and farmTarget.model and farmTarget.model.Parent then
             local hum = farmTarget.model:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
@@ -2492,29 +1806,15 @@ UserInputService.InputBegan:Connect(function(input, gp)
 end)
 
 -- ========================================================
--- TELEPORT TO ISLAND
+-- TELEPORT TO ISLAND (không dùng NPC quest)
 -- ========================================================
 local function teleportToIsland(islandName, basePos)
-    if islandName == "Sky" then
-        local skyInfo = findIslandByName("Sky")
-        local qnpc = findQuestGiverNPC(skyInfo or { name = "Sky", pos = basePos })
-        if qnpc then
-            local pos = getNPCPos(qnpc)
-            if pos then
-                teleportToPosition(pos + Vector3.new(0, 6, 0))
-                print("[TP] Sky -> NPC Quest Giver:", qnpc.Name)
-                return
-            end
-        end
-        teleportToPosition(basePos + Vector3.new(0, 10, 0))
-        return
-    end
     local offset = TELEPORT_OVERRIDES[islandName] or Vector3.new(0, 5, 0)
     teleportToPosition(basePos + offset)
 end
 
 -- ========================================================
--- UI V31.3
+-- UI V31.4
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2951,7 +2251,7 @@ local function buildUI()
     logoSub.Size = UDim2.new(1, -38, 0, 11)
     logoSub.Position = UDim2.new(0, 38, 0, 20)
     logoSub.BackgroundTransparency = 1
-    logoSub.Text = VERSION .. " OFFICIAL"
+    logoSub.Text = VERSION .. " CANDY"
     logoSub.TextColor3 = COLORS.TextDim
     logoSub.TextSize = 8
     logoSub.Font = Enum.Font.Gotham
@@ -3148,33 +2448,22 @@ local function buildUI()
     local HomePage = createPage("home")
     createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado " .. VERSION)
     createActionRow(HomePage, "👁", "Mở mục Visual", "FULL ESP + Level + Health + Distance", function() setTab("visual") end)
-    createActionRow(HomePage, "⚡", "Mở mục Farm", "Farm Max Level + Farm Candy", function() setTab("combat") end)
+    createActionRow(HomePage, "🍬", "Mở mục Farm Candy", "Auto Farm Candy Lv 5-100", function() setTab("combat") end)
     createActionRow(HomePage, "🥊", "Mở mục PvP", "Camera Lock (mặc định TẮT)", function() setTab("pvp") end)
     createActionRow(HomePage, "🌍", "Mở mục Teleport", "13 đảo + Kho Đồ", function() setTab("move") end)
-    createActionRow(HomePage, "⚙", "Mở mục Misc", "Rương / Boss / Stats / Anti AFK / Config", function() setTab("misc") end)
+    createActionRow(HomePage, "⚙", "Mở mục Misc", "Rương / Boss / Stats / Config", function() setTab("misc") end)
 
-    -- 2. FARM
+    -- 2. FARM CANDY ONLY
     local FarmPage = createPage("combat")
-    createSectionHeader(FarmPage, "⚡", "Farm Max Level (Quest Logic Thông Minh)")
-    createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "Tự nhận quest đúng đảo + farm đúng quái của quest", Config.AutoFarmMaxLv, function(v)
-        Config.AutoFarmMaxLv = v
+    createSectionHeader(FarmPage, "🍬", "Farm Candy (CHỈ Lv 5-100)")
+    createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Tự tìm quái Lv 5-100 gần level nhất, TP tới và đánh", Config.AutoFarmCandy, function(v)
+        Config.AutoFarmCandy = v
         if v then
-            questLastAction = 0
-            questLastAccept = 0
             farmTarget = nil
-            lastQuestEnemyForFarm = nil
-            lastFarmEnemyName = nil
         end
         if not v then
             releaseHoverLock()
         end
-    end)
-
-    createSectionHeader(FarmPage, "🍬", "Farm Candy (CHỈ Lv 5-100, ưu tiên quái cùng level)")
-    createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Sort quái theo độ chênh level gần nhất", Config.AutoFarmCandy, function(v)
-        Config.AutoFarmCandy = v
-        if v then farmTarget = nil end
-        if not v then releaseHoverLock() end
     end)
     createToggleRow(FarmPage, "🗡", "Tự trang bị vũ khí", "Tự cầm vũ khí khi farm", Config.AutoEquipWeapon, function(v) Config.AutoEquipWeapon = v end)
     createSliderRow(FarmPage, "🪂", "Độ Cao Bay", 5, 30, Config.HoverOffset, function(v) Config.HoverOffset = v end, true)
@@ -3217,7 +2506,7 @@ local function buildUI()
     local MovePage = createPage("move")
     createSectionHeader(MovePage, "🌍", "Teleport (" .. #Islands .. " Đảo + Kho Đồ)")
     for _, item in ipairs(Islands) do
-        local desc = item.minLv > 0 and string.format("Lv %d-%d (quest: %s)", item.minLv, item.maxLv, tostring(item.questEnemy)) or "Địa điểm đặc biệt"
+        local desc = item.minLv > 0 and string.format("Lv %d-%d", item.minLv, item.maxLv) or "Địa điểm đặc biệt"
         createActionRow(MovePage, "🏝️", item.name, desc, function()
             teleportToIsland(item.name, item.pos)
             print("[TP] " .. item.name)
@@ -3377,10 +2666,9 @@ end
 pcall(buildUI)
 updateFOVCircle()
 
-print("✅ NGPHU HUB " .. VERSION .. " - OFFICIAL FULL CODE đã load!")
-print("   - Auto Buso MẶC ĐỊNH BẬT, Auto Farm Max Level MẶC ĐỊNH TẮT")
-print("   - Đọc đúng quest text từ Main.Quest (không nhầm 'QUEST')")
-print("   - Tự farm đúng quái của quest hiện tại (kể cả nhận thủ công)")
-print("   - Quest 4 bước: NPC -> Chọn nút quest -> Chấp nhận + fallback remote")
-print("   - HoverOffset = 9, Ice TP +18, Sky TP tới NPC")
-print("   - Nút Lưu Config & Load Config trong mục Misc")
+print("✅ NGPHU HUB " .. VERSION .. " - CANDY FARM ONLY đã load!")
+print("   - Đã BỎ Auto Farm Max Level / Quest tự động")
+print("   - Auto Farm Candy Lv 5-100: TP tới quái + Hover Lock = 9 + Đánh")
+print("   - estimateNPCLevel theo vị trí đảo nếu tên quái lạ")
+print("   - Auto Buso MẶC ĐỊNH BẬT")
+print("   - Load/Save Config trong mục Misc")
