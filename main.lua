@@ -1,16 +1,20 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V30.8 - FULL CODE HOÀN CHỈNH
+    🛠️ NGPHU HUB V30.9 - FULL CODE FIX GẤP
     ========================================================
-    - Click M1 ngoài màn hình (-10,-10) không bấm nhầm UI
-    - Quest flow 4 bước chuẩn theo ảnh:
-        1. Quét NPC vòng vàng + chữ Nhiệm vụ
-        2. Tới gần + click NPC
-        3. Chọn quest đủ LevelRequired
-        4. Click "Chấp nhận"
-    - HoverOffset = 9
-    - Farm Max Level đặt trước Farm Candy
-    - Ice TP +18, Sky TP tới NPC Quest
+    1. Click M1 CHỈ ở góc dưới ngoài màn hình (1, vp.Y+5)
+       -> không bấm nhầm UI / không tự click người khi thấy ESP
+    2. Tắt auto silent-click vào player khi thấy người
+    3. Fix Quest 4 bước đúng chuẩn:
+       - Tự quét NPC (vòng vàng + chữ Nhiệm vụ)
+       - Click NPC mở bảng
+       - Chọn quest theo LevelRequired <= Level người chơi
+       - Click Chấp nhận
+    4. Nút "Mở Kho Đồ Từ Xa": click trực tiếp từ xa vào NPC
+       Weapons Storage (Workspace.NPCs) để mở kho đồ
+    5. HoverOffset = 9
+    6. Farm Max Level đặt trước Farm Candy
+    7. Ice TP +18, Sky TP tới NPC Quest
     ========================================================
 ]]
 
@@ -42,7 +46,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V30.8"
+local VERSION = "V30.9"
 local CFG_FILE = "NGPHU_HUB_V30.cfg"
 
 -- ========================================================
@@ -70,7 +74,7 @@ local Config = {
     AimOnlyInFOV      = false,
     ESPOnlyInFOV      = false,
 
-    SilentAimEnabled  = true,
+    SilentAimEnabled  = false, -- FIX V30.9: TẮT silent click tự động khi thấy người
     AimLockDuration   = 0.35,
     Camera_AimHeightRatio = 0.7,
 
@@ -82,7 +86,7 @@ local Config = {
     AutoEquipWeapon   = true,
     WeaponType        = "Sword",
     M1Reach           = 6.0,
-    HoverOffset       = 9.0,   -- FIX V30.8: giảm xuống 9
+    HoverOffset       = 9.0,
 
     BuyRaceReroll     = false,
     BuyX2Exp          = false,
@@ -155,8 +159,8 @@ local function loadConfig()
 end
 loadConfig()
 
--- Đảm bảo HoverOffset = 9 nếu chưa cấu hình
 Config.HoverOffset = 9.0
+Config.SilentAimEnabled = false
 
 -- ========================================================
 -- ISLAND DATA
@@ -718,21 +722,17 @@ local function equipWeaponOfType(weaponType)
 end
 
 -- ========================================================
--- ATTACK (FIX V30.8: CLICK RA NGOÀI MÀN HÌNH)
+-- ATTACK (FIX V30.9: CHỈ CLICK GÓC DƯỚI NGOÀI MÀN HÌNH)
 -- ========================================================
-local function clickLeftEdgeM1()
+local function clickCornerOutside()
     if not VirtualInputManager then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
-    -- FIX: click ngoài màn hình (-10, -10) để không bấm nhầm UI
+    -- FIX: Click DUY NHẤT ở góc dưới ngoài màn hình (x=1, y=vp.Y+5)
+    -- Không bao giờ click vào UI hay player khác
     pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(-10, -10, 0, true, game, 0)
-        VirtualInputManager:SendMouseButtonEvent(-10, -10, 0, false, game, 0)
-    end)
-    -- Dự phòng click góc dưới cùng bên trái nếu game chặn tọa độ âm
-    pcall(function()
-        VirtualInputManager:SendMouseButtonEvent(2, vp.Y - 2, 0, true, game, 0)
-        VirtualInputManager:SendMouseButtonEvent(2, vp.Y - 2, 0, false, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(1, vp.Y + 5, 0, true, game, 0)
+        VirtualInputManager:SendMouseButtonEvent(1, vp.Y + 5, 0, false, game, 0)
     end)
 end
 
@@ -749,19 +749,19 @@ local function performAttack()
     local wType = Config.WeaponType
     if current then wType = classifyTool(current) end
     if wType == "Sword" then
-        clickLeftEdgeM1()
+        clickCornerOutside()
     elseif wType == "Melee" then
-        clickLeftEdgeM1()
+        clickCornerOutside()
         pressAttackKey()
     elseif wType == "Fruit" then
         pressAttackKey()
     else
-        clickLeftEdgeM1()
+        clickCornerOutside()
     end
 end
 
 -- ========================================================
--- V30.8: QUEST FLOW 4 BƯỚC CHUẨN THEO ẢNH
+-- V30.9: QUEST FLOW 4 BƯỚC CHUẨN
 -- ========================================================
 local function getCurrentQuestTitle()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
@@ -877,7 +877,6 @@ local function findQuestGiverNPC(islandInfo)
     scan(Workspace:FindFirstChild("Map"))
     scan(Workspace:FindFirstChild("Enemies"))
 
-    -- Fallback theo tên
     if not best and islandInfo and QUEST_GIVERS[islandInfo.name] then
         local qg = QUEST_GIVERS[islandInfo.name]
         for _, obj in ipairs(Workspace:GetDescendants()) do
@@ -897,13 +896,12 @@ local function findQuestGiverNPC(islandInfo)
     return best
 end
 
--- Bước 2: Click vào NPC Quest Giver để mở bảng
+-- Bước 2: Click NPC mở bảng
 local function clickNPCToOpenQuest(npcModel)
     if not npcModel then return false end
     local pos = getNPCPos(npcModel)
     if not pos then return false end
 
-    -- Ưu tiên dùng ProximityPrompt nếu có
     for _, d in ipairs(npcModel:GetDescendants()) do
         if d:IsA("ProximityPrompt") then
             pcall(function()
@@ -916,7 +914,6 @@ local function clickNPCToOpenQuest(npcModel)
         end
     end
 
-    -- Dự phòng: click vào vị trí NPC trên màn hình
     if VirtualInputManager then
         local sp = Camera:WorldToViewportPoint(pos + Vector3.new(0, 3, 0))
         if sp.Z > 0 then
@@ -931,7 +928,7 @@ local function clickNPCToOpenQuest(npcModel)
     return false
 end
 
--- Bước 3: Chọn nhiệm vụ theo LevelRequired trong bảng nhiệm vụ
+-- Bước 3: Chọn quest theo LevelRequired <= level người chơi
 local function selectQuestInList(playerLv, targetEnemyName)
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     if not pg then return nil end
@@ -948,7 +945,6 @@ local function selectQuestInList(playerLv, targetEnemyName)
         end
     end
 
-    -- Thử tìm nút khớp với enemy mục tiêu và level
     local bestBtn, bestScore = nil, -1
     for _, btn in ipairs(buttons) do
         local score = 0
@@ -956,7 +952,6 @@ local function selectQuestInList(playerLv, targetEnemyName)
         if targetEnemyName and txt:find(string.lower(targetEnemyName)) then
             score = score + 10
         end
-        -- Tìm LevelRequired gần với level người chơi
         local lvlReq = tonumber(string.match(tostring(btn.Text or ""), "Level%s*Required%s*:?%s*(%d+)")) or 0
         if lvlReq > 0 and playerLv >= lvlReq then
             score = score + (5 - math.abs(playerLv - lvlReq) / 10)
@@ -1017,7 +1012,7 @@ local function abandonQuestProRemaster()
     end)
 end
 
--- Luồng nhận quest hoàn chỉnh 4 bước
+-- LUỒNG 4 BƯỚC KHÔNG BỎ BƯỚC
 local function startQuestProRemaster(islandInfo)
     local qg = QUEST_GIVERS[islandInfo.name]
     if not qg then return end
@@ -1043,14 +1038,14 @@ local function startQuestProRemaster(islandInfo)
         task.wait(0.4)
     end
 
-    -- Bước 2: Click NPC mở bảng nhiệm vụ
+    -- Bước 2: Click NPC mở bảng
     clickNPCToOpenQuest(qNPC)
-    task.wait(0.4)
+    task.wait(0.5)
 
     -- Bước 3: Chọn nhiệm vụ phù hợp LevelRequired
     local playerLv = getPlayerLevel(LocalPlayer)
     selectQuestInList(playerLv, qg.enemy)
-    task.wait(0.3)
+    task.wait(0.4)
 
     -- Bước 4: Click Chấp nhận
     if clickChapNhanButton() then
@@ -1061,7 +1056,48 @@ local function startQuestProRemaster(islandInfo)
     clickCloseDialogButton()
 end
 
+-- ========================================================
+-- V30.9: MỞ KHO ĐỒ TỪ XA BẰNG CÁCH CLICK VÀO NPC TỪ XA
+-- ========================================================
 local function openInventory()
+    -- Tìm NPC Weapons Storage trong Workspace.NPCs
+    local npcsFolder = Workspace:FindFirstChild("NPCs")
+    local storageNPC = nil
+    if npcsFolder then
+        for _, obj in ipairs(npcsFolder:GetChildren()) do
+            local n = string.lower(obj.Name)
+            if n:find("weapons storage") or n:find("kho đồ") or n:find("storage") then
+                storageNPC = obj
+                break
+            end
+        end
+    end
+
+    if storageNPC then
+        local pos = nil
+        if storageNPC:IsA("Model") then
+            pos = getNPCPos(storageNPC)
+        elseif storageNPC:IsA("BasePart") then
+            pos = storageNPC.Position
+        end
+        if pos then
+            -- Click từ xa vào NPC (VirtualInputManager) không cần TP
+            if VirtualInputManager then
+                local sp = Camera:WorldToViewportPoint(pos)
+                if sp.Z > 0 then
+                    pcall(function()
+                        VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, true, game, 0)
+                        task.wait(0.08)
+                        VirtualInputManager:SendMouseButtonEvent(sp.X, sp.Y, 0, false, game, 0)
+                    end)
+                    print("[Kho Đồ] Đã click từ xa vào Weapons Storage")
+                    return true
+                end
+            end
+        end
+    end
+
+    -- Fallback: gọi remote nếu không tìm thấy NPC
     pcall(function()
         local inv = getRemote("InventoryRequest")
         if inv then inv:InvokeServer("Open") end
@@ -1185,7 +1221,7 @@ local function expandHitbox(model)
 end
 
 -- ========================================================
--- FARM LOGIC V30.8
+-- FARM LOGIC V30.9
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
@@ -1435,7 +1471,7 @@ task.spawn(function()
     end
 end)
 
--- Auto Remote Chest
+-- Auto Remote Chest (dùng click từ xa vào Weapons Storage)
 task.spawn(function()
     while true do
         task.wait(2)
@@ -1445,7 +1481,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- FARM LOOP CHÍNH V30.8
+-- FARM LOOP CHÍNH V30.9
 -- ========================================================
 task.spawn(function()
     while true do
@@ -2030,7 +2066,7 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ========================================================
--- SILENT AIM HOOK
+-- SILENT AIM (FIX V30.9: TẮT TỰ CLICK VÀO NGƯỜI KHI THẤY ESP)
 -- ========================================================
 local aimLockTarget = nil
 local aimLockUntil  = 0
@@ -2074,6 +2110,9 @@ local function snapAimToTarget(target, lock)
 end
 
 local function clickTarget(target)
+    -- FIX V30.9: KHÔNG TỰ CLICK VÀO PLAYER KHI THẤY ESP
+    -- Chỉ dùng khi thực sự bật SilentAimEnabled và có input người dùng
+    if not Config.SilentAimEnabled then return end
     if not target or not VirtualInputManager then return end
     local aimPt = getESPCameraAimPoint(target) or getAimPoint(target)
     if not aimPt then return end
@@ -2106,64 +2145,18 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
-pcall(function()
-    if not hookmetamethod then return end
-    local oldNamecall
-    oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-        local method = getnamecallmethod()
-        local result = oldNamecall(self, ...)
-        if Config.SilentAimEnabled and method then
-            local ok, name = pcall(function() return self.Name end)
-            if ok and name then
-                local lower = tostring(name):lower()
-                if (method == "FireServer" or method == "InvokeServer")
-                and (lower == "comme" or lower == "remote" or lower == "skillstate"
-                    or lower:find("skill") or lower:find("attack") or lower:find("weapon") or lower:find("fruit")) then
-                    task.spawn(function() pcall(silentAimFire) end)
-                end
-            end
-        end
-        return result
-    end)
-end)
+-- KHÔNG hook namecall tự click người nữa (FIX V30.9)
 
 UserInputService.InputBegan:Connect(function(input, gp)
     if gp then return end
     if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Z
     or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.C
     or input.KeyCode == Enum.KeyCode.V or input.KeyCode == Enum.KeyCode.F then
-        task.spawn(function() pcall(silentAimFire) end)
-    end
-end)
-
-local function hookTool(tool)
-    if not tool:IsA("Tool") then return end
-    if not tool:GetAttribute("NGPHU_Hook") then
-        tool:SetAttribute("NGPHU_Hook", true)
-        tool.Activated:Connect(function()
+        if Config.SilentAimEnabled then
             task.spawn(function() pcall(silentAimFire) end)
-        end)
+        end
     end
-end
-
-LocalPlayer.CharacterAdded:Connect(function(char)
-    task.wait(0.5)
-    for _, c in ipairs(char:GetChildren()) do
-        if c:IsA("Tool") then hookTool(c) end
-    end
-    char.ChildAdded:Connect(function(c)
-        if c:IsA("Tool") then hookTool(c) end
-    end)
 end)
-
-if LocalPlayer.Character then
-    for _, c in ipairs(LocalPlayer.Character:GetChildren()) do
-        if c:IsA("Tool") then hookTool(c) end
-    end
-    LocalPlayer.Character.ChildAdded:Connect(function(c)
-        if c:IsA("Tool") then hookTool(c) end
-    end)
-end
 
 -- ========================================================
 -- TELEPORT TO ISLAND
@@ -2191,7 +2184,7 @@ local function teleportToIsland(islandName, basePos)
 end
 
 -- ========================================================
--- UI V30.8
+-- UI V30.9
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2833,10 +2826,9 @@ local function buildUI()
     createActionRow(HomePage, "🌍", "Mở mục Teleport", "13 đảo + Kho Đồ", function() setTab("move") end)
     createActionRow(HomePage, "⚙", "Mở mục Misc", "Rương / Boss / Stats / Anti AFK", function() setTab("misc") end)
 
-    -- 2. FARM (FIX V30.8: MAX LEVEL TRƯỚC CANDY)
+    -- 2. FARM
     local FarmPage = createPage("combat")
-
-    createSectionHeader(FarmPage, "⚡", "Farm Max Level (Quest Logic) - ƯU TIÊN TRƯỚC")
+    createSectionHeader(FarmPage, "⚡", "Farm Max Level (Quest Logic)")
     createToggleRow(FarmPage, "⚡", "Auto Farm Max Level", "Farm quái thường theo quest (Lv 750 → Fountain)", Config.AutoFarmMaxLv, function(v)
         Config.AutoFarmMaxLv = v
         if v then
@@ -2901,16 +2893,16 @@ local function buildUI()
         teleportToPosition(KHO_DO_POS + Vector3.new(0, 5, 0))
         print("[TP] Kho Đồ (Weapons Storage)")
     end)
-    createActionRow(MovePage, "🎒", "Mở Kho Đồ Từ Xa", "Mở Inventory từ xa (không cần TP)", function()
+    createActionRow(MovePage, "🎒", "Mở Kho Đồ Từ Xa", "Click từ xa vào Weapons Storage", function()
         openInventory()
-        print("[Kho Đồ] Đã mở Inventory từ xa")
+        print("[Kho Đồ] Đã click từ xa vào Weapons Storage")
     end)
 
     -- 5. MISC
     local MiscPage = createPage("misc")
     createSectionHeader(MiscPage, "📦", "Auto Rương / Boss")
     createToggleRow(MiscPage, "📦", "Auto Rương", "TP tới rương + nhảy nhận tiền (đổi rương mới khi hết)", Config.AutoChest, function(v) Config.AutoChest = v end)
-    createToggleRow(MiscPage, "🗄️", "Auto Mở Rương Kho Đồ Từ Xa", "InventoryRequest(Open) định kỳ", Config.AutoRemoteChest, function(v) Config.AutoRemoteChest = v end)
+    createToggleRow(MiscPage, "🗄️", "Auto Mở Rương Kho Đồ Từ Xa", "Click từ xa vào Weapons Storage", Config.AutoRemoteChest, function(v) Config.AutoRemoteChest = v end)
     createToggleRow(MiscPage, "👹", "Auto Farm Boss", "CHỈ đánh NPC có tên Boss", Config.AutoBoss, function(v) Config.AutoBoss = v end)
 
     createSectionHeader(MiscPage, "💪", "Auto Nâng Điểm")
@@ -3041,8 +3033,9 @@ pcall(buildUI)
 updateFOVCircle()
 
 print("✅ NGPHU HUB " .. VERSION .. " - FULL CODE đã load!")
-print("   - Click M1 ngoài màn hình (-10,-10) không bấm nhầm UI")
-print("   - Quest flow 4 bước: Quét NPC → Click NPC → Chọn quest đủ Level → Chấp nhận")
-print("   - HoverOffset = 9")
-print("   - Farm Max Level đặt TRƯỚC Farm Candy")
+print("   - Click M1 CHỈ ở góc dưới ngoài màn hình (1, vp.Y+5)")
+print("   - Tắt silent auto click vào player khi thấy ESP")
+print("   - Quest 4 bước: Quét NPC → Click NPC → Chọn quest Level → Chấp nhận")
+print("   - Mở Kho Đồ Từ Xa: click từ xa vào Weapons Storage")
+print("   - HoverOffset = 9, Farm Max Level trước Candy")
 print("   - Ice TP +18, Sky TP tới NPC Quest")
