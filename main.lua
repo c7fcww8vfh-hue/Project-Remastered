@@ -1,13 +1,13 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V30.2 - HOVER LOCK + QUEST CLICK + LEVEL FIX
+    🛠️ NGPHU HUB V30.4 - FULL QUEST GIVER NPC + CLICK UI
     ========================================================
-    FIX V30.2:
-    - Bay cố định trên đầu quái (Hover Lock) chỉ nhả khi tắt Farm
-    - Nhận quest tự động click chuột thật (Cướp -> Chấp nhận)
-    - Hiển thị Level chuẩn từ HUD (Lv 4 / Lv. 4)
-    - Phát hiện vùng an toàn -> NoPvP chính xác
-    - Khoảng cách đảo chuẩn (< 450)
+    FIX V30.4:
+    - Bảng QUEST_GIVERS với tên NPC chính xác từng đảo
+    - Quét toàn Workspace tìm NPC Quest Giver động
+    - Click UI thật: Cướp → Chấp nhận (VirtualInputManager)
+    - Tích hợp vào Auto Farm Max Level
+    - Mở kho đồ theo cùng cơ chế click UI
     ========================================================
 ]]
 
@@ -16,7 +16,6 @@ local Workspace        = game:GetService("Workspace")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage= game:GetService("ReplicatedStorage")
-local StarterGui       = game:GetService("StarterGui")
 
 local VirtualInputManager = nil
 pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
@@ -40,7 +39,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V30.2"
+local VERSION = "V30.4"
 local CFG_FILE = "NGPHU_HUB_V30.cfg"
 
 -- ========================================================
@@ -170,31 +169,29 @@ local Islands = {
 
 local KHO_DO_POS = Vector3.new(-673.2, 6.4, 1606.6)
 
-local QUEST_MAP = {
-    ["Windmill"]   = { quest = "BanditQuest1",   num = 1, enemy = "Bandit" },
-    ["Jungle"]     = { quest = "JungleQuest",    num = 1, enemy = "Monkey" },
-    ["Pirate"]     = { quest = "PirateQuest",    num = 1, enemy = "Pirate" },
-    ["Desert"]     = { quest = "DesertQuest",    num = 1, enemy = "Desert Bandit" },
-    ["Ice"]        = { quest = "SnowQuest",      num = 1, enemy = "Snow Bandit" },
-    ["MarineBase"] = { quest = "MarineQuest2",   num = 1, enemy = "Chief Petty Officer" },
-    ["Sky"]        = { quest = "SkyQuest",       num = 1, enemy = "Sky Bandit" },
-    ["Colosseum"]  = { quest = "ColosseumQuest", num = 1, enemy = "Toga Warrior" },
-    ["Magma"]      = { quest = "MagmaQuest",     num = 1, enemy = "Military Soldier" },
-    ["Fishmen"]    = { quest = "FishmanQuest",   num = 1, enemy = "Fishman Warrior" },
-    ["SkyArea1"]   = { quest = "SkyExp1Quest",   num = 1, enemy = "God's Guard" },
-    ["SkyArea2"]   = { quest = "SkyExp2Quest",   num = 1, enemy = "Shanda" },
-    ["Fountain"]   = { quest = "FountainQuest",  num = 1, enemy = "Galley Pirate" },
+-- ========================================================
+-- QUEST GIVERS MAP (TÊN CHÍNH XÁC TỪNG ĐẢO)
+-- ========================================================
+local QUEST_GIVERS = {
+    ["Windmill"]   = { npc = "bandit quest giver",      enemy = "Bandit" },
+    ["Jungle"]     = { npc = "adventurer",               enemy = "Monkey" },
+    ["Pirate"]     = { npc = "pirate adventurer",        enemy = "Pirate" },
+    ["Desert"]     = { npc = "desert adventurer",        enemy = "Desert Bandit" },
+    ["Ice"]        = { npc = "villager",                 enemy = "Snow Bandit" },
+    ["MarineBase"] = { npc = "marine",                   enemy = "Chief Petty Officer" },
+    ["Sky"]        = { npc = "sky adventurer",           enemy = "Sky Bandit" },
+    ["Colosseum"]  = { npc = "colosseum quest giver",    enemy = "Toga Warrior" },
+    ["Magma"]      = { npc = "the mayor",                enemy = "Military Soldier" },
+    ["Fishmen"]    = { npc = "king neptune",             enemy = "Fishman Warrior" },
+    ["SkyArea1"]   = { npc = "sky quest giver",          enemy = "God's Guard" },
+    ["SkyArea2"]   = { npc = "sky quest giver 2",        enemy = "Shanda" },
+    ["Fountain"]   = { npc = "freezeburg quest giver",   enemy = "Galley Pirate" },
 }
 
 local BOSS_NAMES = {
     "warden", "chief warden", "yeti", "the gorilla king",
     "fishman lord", "mob leader", "wysper", "thunder god",
     "bobby", "vice admiral", "galley captain", "dark master",
-}
-
-local FULL_CODES = {
-    "sorryForError", "sorryForError2", "THUNDERFRUIT",
-    "NEWUPDATE", "RELEASE", "SHUTDOWNFIX2", "SHUTDOWNFIX1",
 }
 
 -- ========================================================
@@ -204,16 +201,6 @@ local function getRemote(name)
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     if remotes then return remotes:FindFirstChild(name) end
     return nil
-end
-
-local function invokeRemote(name, ...)
-    local r = getRemote(name)
-    if r and r:IsA("RemoteFunction") then return r:InvokeServer(...) end
-end
-
-local function fireRemote(name, ...)
-    local r = getRemote(name)
-    if r and r:IsA("RemoteEvent") then r:FireServer(...) end
 end
 
 -- ========================================================
@@ -268,71 +255,6 @@ local function updateFOVCircle()
 end
 
 -- ========================================================
--- THEO DÕI CHẠM + XOAY NỬA PHẢI
--- ========================================================
-local MenuGui
-local screenHeldRight = false
-local screenRotatingRight = false
-local activeTouchesRight = 0
-local lastTouchPos = nil
-local ROTATE_THRESHOLD = 8
-
-local function isPointInOurGui(x, y)
-    if not MenuGui then return false end
-    local ok, objs = pcall(function() return UserInputService:GetGuiObjectsAtPosition(x, y) end)
-    if not ok or not objs then return false end
-    for _, obj in ipairs(objs) do
-        if obj:IsDescendantOf(MenuGui) then return true end
-    end
-    return false
-end
-
-local function isRightHalf(x, y)
-    if not Camera then return false end
-    local vp = Camera.ViewportSize
-    if vp.X <= 0 then return false end
-    return x >= vp.X / 2
-end
-
-UserInputService.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        local x, y = input.Position.X, input.Position.Y
-        if not isPointInOurGui(x, y) and isRightHalf(x, y) then
-            activeTouchesRight = activeTouchesRight + 1
-            screenHeldRight = true
-            lastTouchPos = Vector2.new(x, y)
-        end
-    end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseMovement then
-        if screenHeldRight and lastTouchPos then
-            local cur = Vector2.new(input.Position.X, input.Position.Y)
-            local delta = (cur - lastTouchPos).Magnitude
-            if delta > ROTATE_THRESHOLD then
-                screenRotatingRight = true
-                lastTouchPos = cur
-            end
-        end
-    end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-    or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        activeTouchesRight = math.max(0, activeTouchesRight - 1)
-        if activeTouchesRight == 0 then
-            screenHeldRight = false
-            screenRotatingRight = false
-            lastTouchPos = nil
-        end
-    end
-end)
-
--- ========================================================
 -- CACHE & HELPERS
 -- ========================================================
 local levelCache, islandCache, pvpCache = {}, {}, {}
@@ -356,9 +278,6 @@ local function getAimPoint(player)
     return nil
 end
 
--- ========================================================
--- LEVEL DETECT V30.2 (FIX HUD "Lv 4")
--- ========================================================
 local function parseNumber(val)
     if type(val) == "number" then
         if val > 0 then return val end
@@ -406,7 +325,6 @@ local function scanLevelLabels(root)
 end
 
 local function computeLevel(player)
-    -- 1. leaderstats
     local ls = player:FindFirstChild("leaderstats")
     if ls then
         for _, v in ipairs(ls:GetChildren()) do
@@ -417,7 +335,6 @@ local function computeLevel(player)
         end
     end
 
-    -- 2. Player attributes
     local okAttr, attrs = pcall(function() return player:GetAttributes() end)
     if okAttr and attrs then
         for k, v in pairs(attrs) do
@@ -428,7 +345,6 @@ local function computeLevel(player)
         end
     end
 
-    -- 3. Character attributes
     local char = player.Character
     if char then
         local okCAttr, cAttrs = pcall(function() return char:GetAttributes() end)
@@ -448,7 +364,6 @@ local function computeLevel(player)
         end
     end
 
-    -- 4. PlayerGui.Main.Level
     local pg = player:FindFirstChildOfClass("PlayerGui")
     if pg then
         local main = pg:FindFirstChild("Main")
@@ -461,7 +376,6 @@ local function computeLevel(player)
         end
     end
 
-    -- 5. HUD LocalPlayer (Lv 4 ở góc dưới trái)
     if player == LocalPlayer then
         local pg2 = player:FindFirstChildOfClass("PlayerGui")
         if pg2 then
@@ -476,7 +390,6 @@ local function computeLevel(player)
         if cgVal then return cgVal end
     end
 
-    -- 6. Fallback char
     if char then
         local okLvl, lvlModel = pcall(function()
             return char:FindFirstChild("Level")
@@ -500,7 +413,7 @@ local function getPlayerLevel(player)
 end
 
 -- ========================================================
--- NPC LEVEL
+-- NPC LEVEL & HELPERS
 -- ========================================================
 local function getNPCLevel(model)
     local hum = model:FindFirstChildOfClass("Humanoid")
@@ -589,7 +502,6 @@ local function releaseHoverLock()
     hoverLockPos = nil
 end
 
--- Vòng lặp giữ vị trí trên đầu quái (chỉ chạy khi hoverLockActive = true)
 task.spawn(function()
     while true do
         task.wait(0.05)
@@ -604,7 +516,6 @@ task.spawn(function()
             releaseHoverLock()
             continue
         end
-        -- Cập nhật vị trí hover theo quái mỗi 0.15s
         local now = os.clock()
         if now - hoverLastTP >= HOVER_TP_INTERVAL then
             hoverLastTP = now
@@ -625,7 +536,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- PVP DETECT (FIX SAFEZONE)
+-- PVP & ISLAND DETECT
 -- ========================================================
 local function parsePvPValue(v)
     if type(v) == "boolean" then return v end
@@ -640,8 +551,6 @@ end
 
 local function detectPvP(player)
     if not player then return false end
-
-    -- 1. Safezone check LocalPlayer
     if player == LocalPlayer then
         local pg = player:FindFirstChildOfClass("PlayerGui")
         if pg then
@@ -656,8 +565,6 @@ local function detectPvP(player)
             end
         end
     end
-
-    -- 2. Attributes
     local okA, attrs = pcall(function() return player:GetAttributes() end)
     if okA and attrs then
         for k, v in pairs(attrs) do
@@ -668,8 +575,6 @@ local function detectPvP(player)
             end
         end
     end
-
-    -- 3. PlayerGui.Main.PvpDisabled / InCombat
     local pg = player:FindFirstChildOfClass("PlayerGui")
     if pg then
         local main = pg:FindFirstChild("Main")
@@ -685,7 +590,6 @@ local function detectPvP(player)
             end
         end
     end
-
     return false
 end
 
@@ -700,9 +604,6 @@ local function isPlayerInPvP(player)
     return value
 end
 
--- ========================================================
--- ISLAND DETECT
--- ========================================================
 local ISLAND_FOLDERS = {"Map", "Islands", "World", "Regions", "Locations"}
 
 local function computeIslandName(player)
@@ -875,7 +776,7 @@ local function performAttack()
 end
 
 -- ========================================================
--- QUEST LOGIC V30.2 (Cướp -> Chấp nhận)
+-- QUEST LOGIC V30.4 (CLICK UI + TÊN NPC CHUẨN)
 -- ========================================================
 local function getCurrentQuestTitle()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
@@ -902,7 +803,8 @@ local function isQuestActiveFor(enemyName)
     return lower:find(string.lower(enemyName)) ~= nil
 end
 
-local function clickButton(btn)
+-- Click chuột thật vào nút UI
+local function clickUIButton(btn)
     if not btn or not VirtualInputManager then return false end
     local ok, pos = pcall(function()
         local p = btn.AbsolutePosition
@@ -912,30 +814,30 @@ local function clickButton(btn)
     if not ok or not pos then return false end
     pcall(function()
         VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 0)
-        task.wait(0.05)
+        task.wait(0.08)
         VirtualInputManager:SendMouseButtonEvent(pos.X, pos.Y, 0, false, game, 0)
     end)
     return true
 end
 
+-- Tìm NPC Quest Giver theo tên chính xác (quét toàn Workspace)
 local function findQuestGiverNPC(islandInfo)
-    local npcs = Workspace:FindFirstChild("NPCs")
-    if not npcs then return nil end
+    local myRoot = getRoot(LocalPlayer)
+    if not myRoot then return nil end
+    local myPos = myRoot.Position
     local best, bestDist = nil, math.huge
-    local lowerTarget = string.lower(islandInfo.name)
-    for _, obj in ipairs(npcs:GetChildren()) do
-        if obj:FindFirstChildOfClass("Humanoid") then
+    local qg = QUEST_GIVERS[islandInfo.name]
+    if not qg then return nil end
+
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
             local n = string.lower(obj.Name)
-            if n:find("quest") or n:find("giver") or n:find("nhiệm vụ") then
+            if n:find(qg.npc, 1, true) then
                 local pos = getNPCPos(obj)
                 if pos then
-                    local sameIsland = n:find(lowerTarget) ~= nil
-                    local d = (pos - islandInfo.pos).Magnitude
-                    if d < 400 then
-                        local score = d - (sameIsland and 300 or 0)
-                        if score < bestDist then
-                            best, bestDist = obj, score
-                        end
+                    local d = (pos - myPos).Magnitude
+                    if d < bestDist then
+                        best, bestDist = obj, d
                     end
                 end
             end
@@ -944,15 +846,16 @@ local function findQuestGiverNPC(islandInfo)
     return best
 end
 
+-- Click nút "Cướp"
 local function clickCuopButton()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     if not pg then return false end
     for _, d in ipairs(pg:GetDescendants()) do
         if d:IsA("TextButton") and d.Visible then
             local txt = string.lower(tostring(d.Text or ""))
-            if txt == "cướp" or txt == "cuop" or txt:find("cướp") then
-                if clickButton(d) then
-                    print("[Quest] Đã click nút Cướp")
+            if txt == "cướp" or txt:find("cướp") then
+                if clickUIButton(d) then
+                    print("[Quest] Đã click Cướp")
                     return true
                 end
             end
@@ -961,15 +864,16 @@ local function clickCuopButton()
     return false
 end
 
+-- Click nút "Chấp nhận"
 local function clickChapNhanButton()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     if not pg then return false end
     for _, d in ipairs(pg:GetDescendants()) do
         if d:IsA("TextButton") and d.Visible then
             local txt = string.lower(tostring(d.Text or ""))
-            if txt:find("chấp nhận") or txt:find("chap nhan") or txt:find("accept") then
-                if clickButton(d) then
-                    print("[Quest] Đã click nút Chấp nhận")
+            if txt:find("chấp nhận") or txt:find("accept") then
+                if clickUIButton(d) then
+                    print("[Quest] Đã click Chấp nhận")
                     return true
                 end
             end
@@ -978,14 +882,15 @@ local function clickChapNhanButton()
     return false
 end
 
+-- Click nút đóng dialog
 local function clickCloseDialogButton()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     if not pg then return false end
     for _, d in ipairs(pg:GetDescendants()) do
         if d:IsA("TextButton") and d.Visible then
             local txt = string.lower(tostring(d.Text or ""))
-            if txt:find("không sao") or txt:find("quay lại") or txt:find("close") then
-                if clickButton(d) then
+            if txt:find("không sao") or txt:find("quay lại") then
+                if clickUIButton(d) then
                     return true
                 end
             end
@@ -1006,39 +911,36 @@ local function abandonQuestProRemaster()
 end
 
 local function startQuestProRemaster(islandInfo)
-    local name = type(islandInfo) == "table" and islandInfo.name or tostring(islandInfo)
-    local info = QUEST_MAP[name]
-    if not info then
-        print("[Quest] Không có mapping cho đảo:", name)
-        return
-    end
+    local qg = QUEST_GIVERS[islandInfo.name]
+    if not qg then return end
 
+    -- Gửi remote trước
     pcall(function()
         local qr = getRemote("QuestRequest")
         if qr then
-            local data = {
-                Quest = info.quest,
-                QuestNumber = info.num,
-                Enemy = info.enemy,
-            }
-            qr:InvokeServer("StartQuest", data)
+            qr:InvokeServer("StartQuest", {
+                Quest = qg.npc,
+                Enemy = qg.enemy,
+            })
         end
     end)
-    task.wait(0.2)
+    task.wait(0.15)
 
     pcall(function()
         local commF2 = getRemote("CommF__")
         if commF2 then commF2:InvokeServer("ProQuestProgress") end
     end)
-    task.wait(0.2)
+    task.wait(0.15)
 
+    -- Click "Cướp"
     local clickedCuop = clickCuopButton()
-    if clickedCuop then task.wait(0.4) end
+    if clickedCuop then task.wait(0.35) end
 
+    -- Click "Chấp nhận"
     local clickedAccept = clickChapNhanButton()
     if clickedAccept then
-        task.wait(0.3)
-        print("[Quest] Đã nhận quest:", info.quest)
+        task.wait(0.2)
+        print("[Quest] Đã nhận quest:", qg.enemy)
         return
     end
 
@@ -1047,26 +949,9 @@ local function startQuestProRemaster(islandInfo)
     end
 end
 
--- ========================================================
--- MAGIC ELF / KHO ĐỒ
--- ========================================================
-local function isMagicElf(obj)
-    local n = string.lower(obj.Name)
-    return n:find("magic elf") or n:find("blox fruit dealer's cousin")
-end
-
-local function findMagicElf()
-    local npcs = Workspace:FindFirstChild("NPCs")
-    if not npcs then return nil end
-    for _, obj in ipairs(npcs:GetChildren()) do
-        if obj:FindFirstChildOfClass("Humanoid") and isMagicElf(obj) then
-            return obj
-        end
-    end
-    return nil
-end
-
-local function openInventoryRemote()
+-- Mở kho đồ (click UI nếu có)
+local function openInventory()
+    -- Thử remote trước
     pcall(function()
         local inv = getRemote("InventoryRequest")
         if inv then inv:InvokeServer("Open") end
@@ -1075,6 +960,21 @@ local function openInventoryRemote()
         local inv1 = getRemote("InventoryRequest1")
         if inv1 then inv1:InvokeServer("Open") end
     end)
+    task.wait(0.2)
+    -- Click UI nếu có nút "Kho đồ" / "Inventory"
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if pg then
+        for _, d in ipairs(pg:GetDescendants()) do
+            if d:IsA("TextButton") and d.Visible then
+                local txt = string.lower(tostring(d.Text or ""))
+                if txt:find("kho đồ") or txt:find("inventory") then
+                    clickUIButton(d)
+                    return true
+                end
+            end
+        end
+    end
+    return false
 end
 
 -- ========================================================
@@ -1196,7 +1096,7 @@ local function randomFruitFullChoice()
 end
 
 -- ========================================================
--- FARM LOGIC V30.2 (HOVER LOCK)
+-- FARM LOGIC V30.4 (HOVER LOCK + QUEST GIVER)
 -- ========================================================
 local farmTarget = nil
 local farmLastAttack = 0
@@ -1449,7 +1349,7 @@ task.spawn(function()
     while true do
         task.wait(2)
         if not Config.AutoRemoteChest then continue end
-        openInventoryRemote()
+        openInventory()
     end
 end)
 
@@ -1488,7 +1388,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- FARM LOOP CHÍNH V30.2 (HOVER LOCK)
+-- FARM LOOP CHÍNH V30.4
 -- ========================================================
 task.spawn(function()
     while true do
@@ -1497,7 +1397,6 @@ task.spawn(function()
             releaseHoverLock()
             continue
         end
-        if screenRotatingRight then continue end
         if not LocalPlayer.Character then
             releaseHoverLock()
             continue
@@ -1565,7 +1464,6 @@ task.spawn(function()
                         height = math.abs(head.Position.Y - hrp.Position.Y) + (Config.HoverOffset or 10)
                     end
                     local hoverPos = npcPos + Vector3.new(0, height, 0)
-                    -- Giữ hover lock (nếu chưa có)
                     if not hoverLockActive or hoverLockTarget ~= farmTarget.model then
                         setHoverLock(farmTarget.model, hoverPos)
                     else
@@ -2056,8 +1954,6 @@ end
 
 RunService.RenderStepped:Connect(function()
     if not Config.CameraLockEnabled then return end
-    if screenRotatingRight then return end
-    if screenHeldRight then return end
     if not LocalPlayer.Character then return end
     if os.clock() < camLockReleaseUntil then return end
 
@@ -2085,7 +1981,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 -- ========================================================
--- UI V30.2
+-- UI V30.4 (GIỮ NGUYÊN TỪ V30.2)
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2433,129 +2329,6 @@ local function createSectionHeader(parent, icon, title)
     return row
 end
 
-local function createWelcomeBanner(parent)
-    local banner = Instance.new("Frame")
-    banner.Size = UDim2.new(1, 0, 0, 56)
-    banner.BackgroundColor3 = Color3.fromRGB(26, 16, 20)
-    banner.BorderSizePixel = 0
-    banner.Parent = parent
-    Instance.new("UICorner", banner).CornerRadius = UDim.new(0, 8)
-    local bStroke = Instance.new("UIStroke", banner)
-    bStroke.Color = COLORS.Red
-    bStroke.Thickness = 1
-    bStroke.Transparency = 0.4
-
-    local crown = Instance.new("TextLabel")
-    crown.Size = UDim2.new(0, 32, 0, 32)
-    crown.Position = UDim2.new(0, 10, 0.5, -16)
-    crown.BackgroundTransparency = 1
-    crown.Text = "👑"
-    crown.TextSize = 22
-    crown.Parent = banner
-
-    local t = Instance.new("TextLabel")
-    t.Size = UDim2.new(1, -60, 0, 16)
-    t.Position = UDim2.new(0, 48, 0, 10)
-    t.BackgroundTransparency = 1
-    t.Text = "Chào mừng đến với ngphu Hub V30!"
-    t.TextColor3 = COLORS.Text
-    t.TextSize = 12
-    t.Font = Enum.Font.GothamBold
-    t.TextXAlignment = Enum.TextXAlignment.Left
-    t.Parent = banner
-
-    local d = Instance.new("TextLabel")
-    d.Size = UDim2.new(1, -60, 0, 13)
-    d.Position = UDim2.new(0, 48, 0, 29)
-    d.BackgroundTransparency = 1
-    d.Text = "Hover Lock + Quest Click + Level Fix!"
-    d.TextColor3 = COLORS.TextDim
-    d.TextSize = 10
-    d.Font = Enum.Font.Gotham
-    d.TextXAlignment = Enum.TextXAlignment.Left
-    d.Parent = banner
-    return banner
-end
-
-local function createWeaponPopup(parent, title, options, onSelect)
-    local popup = Instance.new("Frame")
-    popup.Name = "WeaponPopup"
-    popup.Size = UDim2.new(0, 240, 0, 170)
-    popup.Position = UDim2.new(0.5, -120, 0.5, -85)
-    popup.BackgroundColor3 = COLORS.Bg
-    popup.BorderSizePixel = 0
-    popup.Active = true
-    popup.Visible = false
-    popup.ZIndex = 20
-    popup.Parent = parent
-    Instance.new("UICorner", popup).CornerRadius = UDim.new(0, 10)
-    local pStroke = Instance.new("UIStroke", popup)
-    pStroke.Color = COLORS.Red
-    pStroke.Thickness = 1.2
-    pStroke.Transparency = 0.25
-
-    local header = Instance.new("Frame")
-    header.Size = UDim2.new(1, 0, 0, 30)
-    header.BackgroundColor3 = COLORS.Sidebar
-    header.BorderSizePixel = 0
-    header.Parent = popup
-    Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
-
-    local hLbl = Instance.new("TextLabel")
-    hLbl.Size = UDim2.new(1, -36, 1, 0)
-    hLbl.Position = UDim2.new(0, 10, 0, 0)
-    hLbl.BackgroundTransparency = 1
-    hLbl.Text = title
-    hLbl.TextColor3 = COLORS.Red
-    hLbl.TextSize = 12
-    hLbl.Font = Enum.Font.GothamBold
-    hLbl.TextXAlignment = Enum.TextXAlignment.Left
-    hLbl.Parent = header
-
-    local closeBtn = Instance.new("TextButton")
-    closeBtn.Size = UDim2.new(0, 22, 0, 22)
-    closeBtn.Position = UDim2.new(1, -26, 0, 4)
-    closeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
-    closeBtn.Text = "✕"
-    closeBtn.TextColor3 = COLORS.Text
-    closeBtn.TextSize = 12
-    closeBtn.Font = Enum.Font.GothamBold
-    closeBtn.AutoButtonColor = false
-    closeBtn.Parent = header
-    Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
-    closeBtn.MouseButton1Click:Connect(function() popup.Visible = false end)
-
-    local listFrame = Instance.new("Frame")
-    listFrame.Size = UDim2.new(1, -12, 1, -40)
-    listFrame.Position = UDim2.new(0, 6, 0, 34)
-    listFrame.BackgroundTransparency = 1
-    listFrame.Parent = popup
-    local listLayout = Instance.new("UIListLayout")
-    listLayout.Padding = UDim.new(0, 4)
-    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    listLayout.Parent = listFrame
-
-    for _, opt in ipairs(options) do
-        local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, 0, 0, 36)
-        btn.BackgroundColor3 = COLORS.Card
-        btn.BorderSizePixel = 0
-        btn.Text = opt.icon .. "  " .. opt.label
-        btn.TextColor3 = COLORS.Text
-        btn.TextSize = 12
-        btn.Font = Enum.Font.GothamBold
-        btn.AutoButtonColor = false
-        btn.Parent = listFrame
-        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-        btn.MouseButton1Click:Connect(function()
-            onSelect(opt.value)
-            popup.Visible = false
-        end)
-    end
-
-    return popup
-end
-
 local function buildUI()
     MenuGui = Instance.new("ScreenGui")
     MenuGui.Name = "NGPHU_HUB_" .. VERSION
@@ -2646,7 +2419,7 @@ local function buildUI()
     logoSub.Size = UDim2.new(1, -38, 0, 11)
     logoSub.Position = UDim2.new(0, 38, 0, 20)
     logoSub.BackgroundTransparency = 1
-    logoSub.Text = "V30 PRO Edition"
+    logoSub.Text = "V30.4 PRO Edition"
     logoSub.TextColor3 = COLORS.TextDim
     logoSub.TextSize = 8
     logoSub.Font = Enum.Font.Gotham
@@ -2841,8 +2614,7 @@ local function buildUI()
 
     -- 1. TRANG CHỦ
     local HomePage = createPage("home")
-    createWelcomeBanner(HomePage)
-    createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado Pro V30.2")
+    createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado PRO V30.4")
     createActionRow(HomePage, "👁", "Mở mục Visual", "FULL ESP + Level + Health + Distance", function() setTab("visual") end)
     createActionRow(HomePage, "🍬", "Mở mục Farm", "Auto Candy 5-100 / Max Level", function() setTab("combat") end)
     createActionRow(HomePage, "🥊", "Mở mục PvP", "Camera Lock (mặc định TẮT)", function() setTab("pvp") end)
@@ -2923,7 +2695,7 @@ local function buildUI()
         print("[TP] Kho Đồ (Weapons Storage)")
     end)
     createActionRow(MovePage, "🎒", "Mở Kho Đồ Từ Xa", "Mở Inventory từ xa (không cần TP)", function()
-        openInventoryRemote()
+        openInventory()
         print("[Kho Đồ] Đã mở Inventory từ xa")
     end)
 
@@ -2998,14 +2770,15 @@ local function buildUI()
     local InfoPage = createPage("info")
     createSectionHeader(InfoPage, "ℹ", "Thông Tin")
     local infoLbl = Instance.new("TextLabel")
-    infoLbl.Size = UDim2.new(1, 0, 0, 180)
+    infoLbl.Size = UDim2.new(1, 0, 0, 200)
     infoLbl.BackgroundColor3 = COLORS.Card
     infoLbl.RichText = true
     infoLbl.Text = string.format(
         "<font color='#E1232D'><b>NGPHU HUB %s</b></font>\n" ..
-        "• Projeto Remasterizado PRO V30.2\n" ..
+        "• Projeto Remasterizado PRO V30.4\n" ..
         "• Hover Lock: Cố định trên đầu quái\n" ..
         "• Quest: Click Cướp -> Chấp nhận\n" ..
+        "• Quest Giver: Tên NPC chuẩn từng đảo\n" ..
         "• Level: 5 nguồn detect (HUD Lv X)\n" ..
         "• Island: Chuẩn < 450m\n" ..
         "• PvP: Safezone auto NoPvP\n" ..
@@ -3089,9 +2862,11 @@ end
 pcall(buildUI)
 updateFOVCircle()
 
-print("✅ NGPHU HUB " .. VERSION .. " - HOVER LOCK + QUEST CLICK + LEVEL FIX đã load!")
-print("   - Hover Lock: Cố định trên đầu quái, chỉ nhả khi tắt Farm")
-print("   - Quest: Click Cướp -> Chấp nhận (chuột thật)")
+print("✅ NGPHU HUB " .. VERSION .. " - QUEST GIVER NPC + CLICK UI đã load!")
+print("   - Quest Giver: Tên NPC chuẩn từng đảo (Bandit Quest Giver, Adventurer, Pirate Adventurer...)")
+print("   - Click UI: Cướp -> Chấp nhận (VirtualInputManager)")
+print("   - Mở kho đồ: Click UI + remote")
+print("   - Hover Lock: Cố định trên đầu quái")
 print("   - Level: Scan HUD Lv X chuẩn")
 print("   - PvP: Safezone auto NoPvP")
 print("   - Island: Chuẩn < 450m")
