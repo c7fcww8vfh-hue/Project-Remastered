@@ -1,14 +1,13 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V31.5 - CANDY FARM ONLY (FIX CLICK CORNER)
+    🛠️ NGPHU HUB V31.6 - CANDY FARM + FRUIT ESP
     ========================================================
-    - Click M1: góc dưới cùng bên trái (2, vp.Y-2) + ngoài màn hình (1, vp.Y+10)
-    - Đánh đủ 4 lớp: Tool:Activate + click corner + CM1/CommE + E
+    - ESP Trái Ác Quỷ dưới đất: Box vàng + Tên trái + Khoảng cách (m)
+    - Nút "TP tới Trái gần nhất" trong Misc
     - Auto Farm Candy Lv 5-100: TP tới quái + Hover Lock = 9
-    - estimateNPCLevel theo vị trí đảo nếu tên quái lạ
+    - Click M1 góc dưới cùng bên trái / ngoài màn hình
     - Auto Buso mặc định BẬT
     - Load/Save Config
-    - Đã BỎ hoàn toàn Auto Farm Max Level / Quest
     ========================================================
 ]]
 
@@ -39,7 +38,7 @@ pcall(function()
     end
 end)
 
-local VERSION = "V31.5"
+local VERSION = "V31.6"
 local CFG_FILE = "NGPHU_HUB_V31.cfg"
 
 -- ========================================================
@@ -57,6 +56,12 @@ local Config = {
     ShowDistance    = true,
     ShowPvPTag      = true,
 
+    -- FRUIT ESP
+    FruitESPEnabled    = true,
+    FruitShowName      = true,
+    FruitShowDistance  = true,
+    FruitBoxSize       = 34,
+
     ShowFOVCircle     = false,
     AimbotFOV         = 120,
     CameraLockEnabled = false,
@@ -71,7 +76,6 @@ local Config = {
     AimLockDuration   = 0.35,
     Camera_AimHeightRatio = 0.7,
 
-    -- FARM CANDY ONLY
     AutoFarmCandy     = false,
     CandyMinLevel     = 5,
     CandyMaxLevel     = 100,
@@ -108,6 +112,8 @@ local Config = {
     ColorFOV      = Color3.fromRGB(255, 60, 60),
     ColorPvP      = Color3.fromRGB(255, 180, 0),
     ColorNoPvP    = Color3.fromRGB(140, 140, 140),
+    ColorFruit    = Color3.fromRGB(255, 180, 0),
+    ColorFruitTxt = Color3.fromRGB(255, 220, 120),
 }
 
 local function saveConfig()
@@ -150,7 +156,7 @@ local function loadConfig()
 end
 
 -- ========================================================
--- ISLAND DATA (cho Teleport + estimate level)
+-- ISLAND DATA
 -- ========================================================
 local Islands = {
     { name = "Windmill",   pos = Vector3.new(1068.1, 34.5, 1442.7),   minLv = 1,   maxLv = 10  },
@@ -183,6 +189,18 @@ local BOSS_NAMES = {
     "bobby", "vice admiral", "galley captain", "dark master",
 }
 
+-- ========================================================
+-- FRUIT KEYWORDS (Blox Fruits / Project Remasterizado)
+-- ========================================================
+local FRUIT_KEYWORDS = {
+    "gomu","bara","sube","kilo","spin","chop","spring","bomb","smoke",
+    "spike","flame","ice","sand","dark","ghost","diamond","light","rubber",
+    "barrier","magma","quake","buddha","love","spider","sound","phoenix",
+    "portal","rumble","paw","gravity","dough","shadow","blizzard","sanguine",
+    "venom","control","spirit","dragon","leopard","kitsune","gas","rocket",
+    "blade","creation","trex","t-rex","fruit","trái","trai","human",
+}
+
 local function getRemote(name)
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
     if remotes then return remotes:FindFirstChild(name) end
@@ -212,6 +230,12 @@ ESPContainer.Size = UDim2.new(1, 0, 1, 0)
 ESPContainer.BackgroundTransparency = 1
 ESPContainer.ZIndex = 1
 ESPContainer.Parent = OverlayGui
+
+local FruitESPContainer = Instance.new("Frame")
+FruitESPContainer.Size = UDim2.new(1, 0, 1, 0)
+FruitESPContainer.BackgroundTransparency = 1
+FruitESPContainer.ZIndex = 2
+FruitESPContainer.Parent = OverlayGui
 
 local fovCircle = Instance.new("Frame")
 fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -396,6 +420,18 @@ local function getNPCLevel(model)
     return nil
 end
 
+local function getNPCPos(model)
+    local hrp = model:FindFirstChild("HumanoidRootPart")
+        or model:FindFirstChild("UpperTorso")
+        or model:FindFirstChild("Torso")
+        or model:FindFirstChild("Head")
+    if hrp and hrp:IsA("BasePart") then return hrp.Position end
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("BasePart") then return d.Position end
+    end
+    return nil
+end
+
 local function estimateNPCLevel(model)
     local lvl = getNPCLevel(model)
     if lvl then return lvl end
@@ -432,17 +468,112 @@ local function isPureBossNPC(obj)
     return false
 end
 
-local function getNPCPos(model)
-    local hrp = model:FindFirstChild("HumanoidRootPart")
-        or model:FindFirstChild("UpperTorso")
-        or model:FindFirstChild("Torso")
-        or model:FindFirstChild("Head")
-    if hrp and hrp:IsA("BasePart") then return hrp.Position end
-    for _, d in ipairs(model:GetDescendants()) do
-        if d:IsA("BasePart") then return d.Position end
+-- ========================================================
+-- FRUIT DETECT (V31.6)
+-- ========================================================
+local fruitCache = {}
+local fruitVisuals = {}
+
+local function isFruitName(name)
+    local n = string.lower(tostring(name))
+    for _, kw in ipairs(FRUIT_KEYWORDS) do
+        if n:find(kw, 1, true) then return true end
+    end
+    return false
+end
+
+local function isInsideCharacter(obj)
+    local p = obj.Parent
+    while p do
+        if p:IsA("Model") and p:FindFirstChildOfClass("Humanoid") then
+            return true
+        end
+        p = p.Parent
+    end
+    return false
+end
+
+local function getFruitPosition(obj)
+    if obj:IsA("BasePart") then return obj.Position end
+    if obj:IsA("Model") or obj:IsA("Tool") then
+        local hp = obj:FindFirstChild("Handle") or obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
+        if hp then return hp.Position end
     end
     return nil
 end
+
+local function scanFruitsForce()
+    local list = {}
+    local ok = pcall(function()
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("Tool") or obj:IsA("Model") or obj:IsA("BasePart") then
+                if isFruitName(obj.Name) and not isInsideCharacter(obj) then
+                    local pos = getFruitPosition(obj)
+                    if pos then
+                        table.insert(list, { obj = obj, pos = pos, name = obj.Name })
+                    end
+                end
+            end
+        end
+    end)
+    if ok then return list end
+    return fruitCache
+end
+
+local function createFruitVisual()
+    local box = Instance.new("Frame")
+    box.BackgroundTransparency = 1
+    box.BorderSizePixel = 0
+    box.ZIndex = 6
+    box.Parent = FruitESPContainer
+    local stroke = Instance.new("UIStroke", box)
+    stroke.Color = Config.ColorFruit
+    stroke.Thickness = 1.8
+    stroke.Transparency = 0.1
+
+    local nameLbl = Instance.new("TextLabel")
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.TextColor3 = Config.ColorFruitTxt
+    nameLbl.TextSize = 12
+    nameLbl.Font = Enum.Font.GothamBold
+    nameLbl.TextStrokeTransparency = 0.3
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Center
+    nameLbl.ZIndex = 7
+    nameLbl.Parent = box
+
+    local distLbl = Instance.new("TextLabel")
+    distLbl.BackgroundTransparency = 1
+    distLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    distLbl.TextSize = 11
+    distLbl.Font = Enum.Font.GothamBold
+    distLbl.TextStrokeTransparency = 0.3
+    distLbl.TextXAlignment = Enum.TextXAlignment.Center
+    distLbl.ZIndex = 7
+    distLbl.Parent = box
+
+    return { box = box, stroke = stroke, nameLbl = nameLbl, distLbl = distLbl }
+end
+
+local function destroyFruitVisual(vis)
+    if vis and vis.box then
+        pcall(function() vis.box:Destroy() end)
+    end
+end
+
+-- Scan loop cho fruit
+task.spawn(function()
+    while true do
+        task.wait(0.8)
+        if not Config.FruitESPEnabled then
+            fruitCache = {}
+            continue
+        end
+        local ok, res = pcall(scanFruitsForce)
+        if ok and res then
+            fruitCache = res
+        end
+    end
+end)
 
 -- ========================================================
 -- TELEPORT + HOVER LOCK
@@ -700,20 +831,16 @@ local function equipWeaponOfType(weaponType)
 end
 
 -- ========================================================
--- ATTACK V31.5: CLICK GÓC DƯỚI TRÁI / NGOÀI MÀN HÌNH (GIẤU)
+-- ATTACK V31.6
 -- ========================================================
 local function clickAttackSafe()
     if not VirtualInputManager then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
-
-    -- 1) Click sát góc dưới cùng bên trái (vùng trống, không trúng UI nào)
     pcall(function()
         VirtualInputManager:SendMouseButtonEvent(2, vp.Y - 2, 0, true, game, 0)
         VirtualInputManager:SendMouseButtonEvent(2, vp.Y - 2, 0, false, game, 0)
     end)
-
-    -- 2) Dự phòng: click ra ngoài màn hình (giấu hoàn toàn)
     pcall(function()
         VirtualInputManager:SendMouseButtonEvent(1, vp.Y + 10, 0, true, game, 0)
         VirtualInputManager:SendMouseButtonEvent(1, vp.Y + 10, 0, false, game, 0)
@@ -823,7 +950,7 @@ local function openInventory(allowCameraTrick)
 end
 
 -- ========================================================
--- AUTO BUSO V31.5 (MẶC ĐỊNH BẬT)
+-- AUTO BUSO V31.6
 -- ========================================================
 local lastBusoTime = 0
 local function autoBusoTick()
@@ -1037,7 +1164,6 @@ local farmLastEquip = 0
 local fastAttackLastTime = 0
 local lastTeleportTime = 0
 
--- Fast Attack
 task.spawn(function()
     while true do
         task.wait(0.005)
@@ -1050,7 +1176,6 @@ task.spawn(function()
     end
 end)
 
--- Auto Chest
 task.spawn(function()
     while true do
         task.wait(0.3)
@@ -1082,7 +1207,6 @@ task.spawn(function()
     end
 end)
 
--- Auto Boss
 task.spawn(function()
     while true do
         task.wait(0.3)
@@ -1112,7 +1236,6 @@ task.spawn(function()
     end
 end)
 
--- Auto Stats
 task.spawn(function()
     while true do
         task.wait(1)
@@ -1125,7 +1248,6 @@ task.spawn(function()
     end
 end)
 
--- Anti AFK
 task.spawn(function()
     while true do
         task.wait(30)
@@ -1140,7 +1262,6 @@ task.spawn(function()
     end
 end)
 
--- Auto Buso loop
 task.spawn(function()
     while true do
         task.wait(0.5)
@@ -1148,7 +1269,6 @@ task.spawn(function()
     end
 end)
 
--- Auto Remote Chest
 task.spawn(function()
     while true do
         task.wait(3)
@@ -1158,7 +1278,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- FARM LOOP CHÍNH V31.5 (CHỈ CANDY)
+-- FARM LOOP CHÍNH
 -- ========================================================
 task.spawn(function()
     while true do
@@ -1180,7 +1300,6 @@ task.spawn(function()
             equipWeaponOfType(Config.WeaponType)
         end
 
-        -- Tìm quái nếu chưa có hoặc quái chết
         if not farmTarget or not farmTarget.model
         or not farmTarget.model.Parent
         or not farmTarget.model:FindFirstChildOfClass("Humanoid")
@@ -1204,7 +1323,6 @@ task.spawn(function()
             end
         end
 
-        -- Đánh quái
         if farmTarget and farmTarget.model and farmTarget.model.Parent then
             local hum = farmTarget.model:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 then
@@ -1249,7 +1367,7 @@ task.spawn(function()
 end)
 
 -- ========================================================
--- FULL ESP
+-- FULL ESP (PLAYERS)
 -- ========================================================
 local BODY_PART_NAMES = {
     "Head", "Torso", "UpperTorso", "LowerTorso",
@@ -1531,6 +1649,55 @@ RunService.RenderStepped:Connect(function()
     if vp.X <= 0 or vp.Y <= 0 then return end
     local cx, cy = vp.X / 2, vp.Y / 2
 
+    -- ===== VẼ ESP TRÁI ÁC QUỶ =====
+    if Config.FruitESPEnabled then
+        local myRoot = getRoot(LocalPlayer)
+        local myPos = myRoot and myRoot.Position or Vector3.zero
+        local seen = {}
+        for _, entry in ipairs(fruitCache) do
+            local obj = entry.obj
+            if obj and obj.Parent then
+                local pos = getFruitPosition(obj) or entry.pos
+                local sp = Camera:WorldToViewportPoint(pos)
+                local vis = fruitVisuals[obj]
+                if sp.Z > 0 then
+                    if not vis then
+                        vis = createFruitVisual()
+                        fruitVisuals[obj] = vis
+                    end
+                    seen[obj] = true
+                    local size = Config.FruitBoxSize or 34
+                    vis.box.Visible = true
+                    vis.box.Size = UDim2.fromOffset(size, size)
+                    vis.box.Position = UDim2.fromOffset(sp.X - size / 2, sp.Y - size / 2)
+                    local dist = (pos - myPos).Magnitude
+                    vis.nameLbl.Visible = Config.FruitShowName
+                    vis.nameLbl.Position = UDim2.new(0, -60, 0, -18)
+                    vis.nameLbl.Size = UDim2.new(1, 120, 0, 14)
+                    vis.nameLbl.Text = obj.Name
+                    vis.distLbl.Visible = Config.FruitShowDistance
+                    vis.distLbl.Position = UDim2.new(0, -60, 0, size + 2)
+                    vis.distLbl.Size = UDim2.new(1, 120, 0, 14)
+                    vis.distLbl.Text = string.format("%dm", math.floor(dist))
+                else
+                    if vis then vis.box.Visible = false end
+                end
+            end
+        end
+        for obj, vis in pairs(fruitVisuals) do
+            if not seen[obj] or not obj.Parent then
+                destroyFruitVisual(vis)
+                fruitVisuals[obj] = nil
+            end
+        end
+    else
+        for obj, vis in pairs(fruitVisuals) do
+            destroyFruitVisual(vis)
+            fruitVisuals[obj] = nil
+        end
+    end
+
+    -- ===== ESP PLAYERS =====
     for _, player in ipairs(Players:GetPlayers()) do
         local obj = ESPObjects[player]
         if player == LocalPlayer or not Config.ESPEnabled then
@@ -1812,7 +1979,7 @@ local function teleportToIsland(islandName, basePos)
 end
 
 -- ========================================================
--- UI V31.5
+-- UI V31.6
 -- ========================================================
 local MainPanel
 local WeaponPopup
@@ -2249,7 +2416,7 @@ local function buildUI()
     logoSub.Size = UDim2.new(1, -38, 0, 11)
     logoSub.Position = UDim2.new(0, 38, 0, 20)
     logoSub.BackgroundTransparency = 1
-    logoSub.Text = VERSION .. " CANDY"
+    logoSub.Text = VERSION .. " FRUIT"
     logoSub.TextColor3 = COLORS.TextDim
     logoSub.TextSize = 8
     logoSub.Font = Enum.Font.Gotham
@@ -2445,13 +2612,13 @@ local function buildUI()
     -- 1. TRANG CHỦ
     local HomePage = createPage("home")
     createSectionHeader(HomePage, "🏴‍☠️", "Projeto Remasterizado " .. VERSION)
-    createActionRow(HomePage, "👁", "Mở mục Visual", "FULL ESP + Level + Health + Distance", function() setTab("visual") end)
+    createActionRow(HomePage, "👁", "Mở mục Visual", "FULL ESP + Fruit ESP", function() setTab("visual") end)
     createActionRow(HomePage, "🍬", "Mở mục Farm Candy", "Auto Farm Candy Lv 5-100", function() setTab("combat") end)
     createActionRow(HomePage, "🥊", "Mở mục PvP", "Camera Lock (mặc định TẮT)", function() setTab("pvp") end)
     createActionRow(HomePage, "🌍", "Mở mục Teleport", "13 đảo + Kho Đồ", function() setTab("move") end)
-    createActionRow(HomePage, "⚙", "Mở mục Misc", "Rương / Boss / Stats / Config", function() setTab("misc") end)
+    createActionRow(HomePage, "⚙", "Mở mục Misc", "Rương / Boss / Stats / Config / TP Trái", function() setTab("misc") end)
 
-    -- 2. FARM CANDY ONLY
+    -- 2. FARM CANDY
     local FarmPage = createPage("combat")
     createSectionHeader(FarmPage, "🍬", "Farm Candy (CHỈ Lv 5-100)")
     createToggleRow(FarmPage, "🍬", "Auto Farm Candy", "Tự tìm quái Lv 5-100 gần level nhất, TP tới và đánh", Config.AutoFarmCandy, function(v)
@@ -2516,6 +2683,25 @@ local function buildUI()
 
     -- 5. MISC
     local MiscPage = createPage("misc")
+    createSectionHeader(MiscPage, "🍎", "Trái Ác Quỷ")
+    createActionRow(MiscPage, "🍎", "TP tới Trái gần nhất", "Teleport tới trái ác quỷ gần nhất dưới đất", function()
+        local nearest, bestDist = nil, math.huge
+        local myRoot = getRoot(LocalPlayer)
+        local myPos = myRoot and myRoot.Position or Vector3.zero
+        for _, entry in ipairs(fruitCache) do
+            if entry.obj and entry.obj.Parent then
+                local d = (entry.pos - myPos).Magnitude
+                if d < bestDist then nearest, bestDist = entry, d end
+            end
+        end
+        if nearest then
+            teleportToPosition(nearest.pos + Vector3.new(0, 5, 0))
+            print("[Fruit] TP tới:", nearest.name)
+        else
+            print("[Fruit] Không tìm thấy trái nào")
+        end
+    end)
+
     createSectionHeader(MiscPage, "📦", "Auto Rương / Boss")
     createToggleRow(MiscPage, "📦", "Auto Rương", "TP tới rương + nhảy nhận tiền", Config.AutoChest, function(v) Config.AutoChest = v end)
     createToggleRow(MiscPage, "🗄️", "Auto Mở Rương Kho Đồ Từ Xa", "Trigger ProximityPrompt/Remote định kỳ", Config.AutoRemoteChest, function(v) Config.AutoRemoteChest = v end)
@@ -2549,6 +2735,12 @@ local function buildUI()
 
     -- 6. VISUAL
     local VisualPage = createPage("visual")
+    createSectionHeader(VisualPage, "🍎", "ESP Trái Ác Quỷ (Dưới đất)")
+    createToggleRow(VisualPage, "🍎", "ESP Trái Ác Quỷ", "Box vàng + Tên trái + Khoảng cách", Config.FruitESPEnabled, function(v) Config.FruitESPEnabled = v end)
+    createToggleRow(VisualPage, "📛", "Hiển thị tên trái", "Tên trái ác quỷ", Config.FruitShowName, function(v) Config.FruitShowName = v end)
+    createToggleRow(VisualPage, "📏", "Hiển thị khoảng cách", "Khoảng cách tới trái (mét)", Config.FruitShowDistance, function(v) Config.FruitShowDistance = v end)
+    createSliderRow(VisualPage, "🔲", "Kích thước Box Trái", 16, 80, Config.FruitBoxSize, function(v) Config.FruitBoxSize = v end)
+
     createSectionHeader(VisualPage, "👁", "Visual - FULL ESP (All Players)")
     createToggleRow(VisualPage, "📦", "ESP", "Bật/tắt toàn bộ ESP", Config.ESPEnabled, function(v) Config.ESPEnabled = v end)
     createToggleRow(VisualPage, "🔲", "Box ESP", "Khung chữ nhật quanh nhân vật", Config.BoxEnabled, function(v) Config.BoxEnabled = v end)
@@ -2660,9 +2852,10 @@ end
 pcall(buildUI)
 updateFOVCircle()
 
-print("✅ NGPHU HUB " .. VERSION .. " - CANDY FARM ONLY đã load!")
-print("   - M1 click góc dưới cùng bên trái (2, vp.Y-2) + ngoài màn hình (1, vp.Y+10)")
-print("   - Auto Farm Candy Lv 5-100: TP tới quái + Hover Lock = 9 + Đánh")
-print("   - estimateNPCLevel theo vị trí đảo nếu tên quái lạ")
+print("✅ NGPHU HUB " .. VERSION .. " - CANDY FARM + FRUIT ESP đã load!")
+print("   - ESP Trái Ác Quỷ dưới đất: Box vàng + Tên + Khoảng cách (m)")
+print("   - Nút 'TP tới Trái gần nhất' trong Misc")
+print("   - Auto Farm Candy Lv 5-100: TP tới quái + Hover Lock = 9")
+print("   - Click M1 góc dưới trái / ngoài màn hình")
 print("   - Auto Buso MẶC ĐỊNH BẬT")
 print("   - Load/Save Config trong mục Misc")
