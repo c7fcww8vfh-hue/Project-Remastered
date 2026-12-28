@@ -106,6 +106,9 @@ local Config = {
     CameraLockRange    = 800,
     RequirePvP         = false,
     AimOnlyInFOV       = false,
+    AimMode            = "Off",   -- [V32.1.1] "Off" | "180" | "360"
+    AimRangeStuds      = 500,     -- [V32.1.1] tam aim cho 180/360
+    SkillAimEnabled    = false,   -- [V32.1.1] xoay nguoi truoc khi bam Z/X/C/V/M1
     ESPOnlyInFOV       = false,
 
     SilentAimEnabled      = false,
@@ -173,6 +176,8 @@ local Config = {
     ESP_BoxScale   = 1.0,
     ESP_LiftScale  = 0.0,
     ESP_TextSize   = 13,
+    ESPStep        = 2,     -- [V32.1.1] ESP cap nhat moi N frame (2 = nua tai nguyen)
+    TPInstantDist  = 220,   -- [V32.1.1] xa hon N stud -> TP thang, khong tween
 
     ColorBox      = Color3.fromRGB(255, 60, 60),
     ColorAlly     = Color3.fromRGB(70, 255, 160),
@@ -863,6 +868,10 @@ function _V.getHoverCFrame(targetModel)
     return CFrame.lookAt(pos, npcPos)
 end
 
+-- [V32.1.1] P12: TP that su. Truoc day chi ghi CFrame 1 lan roi de vat ly/anti-fall
+-- keo nguoc lai, hover-lock cung ghi de CFrame -> "bam TP khong di chuyen".
+local TP_REASSERT_FRAMES = 3
+
 local function teleportToPosition(pos)
     _V.stopTween()
     local char = LocalPlayer.Character
@@ -870,10 +879,29 @@ local function teleportToPosition(pos)
     local root = char:FindFirstChild("HumanoidRootPart")
     local hum  = char:FindFirstChildOfClass("Humanoid")
     if not root then return end
+    pcall(function() _V.clearBodyVelocity() end)
+    -- nha hover-lock de no khong ghi de CFrame ve vi tri quai
+    hoverLockActive = false
+    hoverLockTarget = nil
+    hoverLockPos = nil
     pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
     pcall(function() root.Velocity = Vector3.zero end)
     root.CFrame = CFrame.new(pos)
     if hum then pcall(function() hum:ChangeState(Enum.HumanoidStateType.Landed) end) end
+    -- ghi lai CFrame vai frame de thang luc vat ly keo lai
+    local n = 0
+    local conn
+    conn = RunService.Heartbeat:Connect(function()
+        local r = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if not r or n >= TP_REASSERT_FRAMES then
+            if conn then conn:Disconnect() end
+            return
+        end
+        n = n + 1
+        pcall(function() r.AssemblyLinearVelocity = Vector3.zero end)
+        r.CFrame = CFrame.new(pos)
+    end)
+    return true
 end
 
 function _V.travelToPosition(pos, forceInstant)
@@ -883,7 +911,10 @@ function _V.travelToPosition(pos, forceInstant)
     if not root then return false end
     local dist = (pos - root.Position).Magnitude
 
-    if forceInstant or Config.TravelMode == "Instant" or dist <= 30 then
+    -- [V32.1.1] P12: xa hon TPInstantDist thi TP thang. Truoc day moi khoang cach deu
+    -- tao tween 10-45s, vat ly keo nguoc -> cam giac "teleport hong".
+    if forceInstant or Config.TravelMode == "Instant" or dist <= 30
+        or dist > (Config.TPInstantDist or 220) then
         teleportToPosition(pos)
         return true
     end
@@ -1025,7 +1056,7 @@ task.spawn(function()
             continue
         end
 
-        _V.stopTween()
+        if _V.currentTween then _V.stopTween() end   -- [V32.1.1] P15: chi stop khi dang tween
         _V.ensureBodyVelocity(root)
         local now = os.clock()
         if now - hoverLastTP >= HOVER_TP_INTERVAL then
@@ -1307,6 +1338,11 @@ function _V.castAutoSkills()
     local now = os.clock()
     if now - _V.lastSkillCast < 0.75 then return end
     _V.lastSkillCast = now
+    -- [V32.1.1] P10: Skill Aim - xoay nguoi vao player muc tieu truoc khi bam chieu
+    if Config.SkillAimEnabled and _V.snapAimNearest then
+        local okAim = pcall(_V.snapAimNearest, true)
+        if okAim then task.wait(0.05) end
+    end
     local keys = {}
     if Config.AutoSkillZ then table.insert(keys, Enum.KeyCode.Z) end
     if Config.AutoSkillX then table.insert(keys, Enum.KeyCode.X) end
@@ -1893,7 +1929,7 @@ function _V.bringMobsNearTarget(targetModel)
     if not Config.BringMob or not targetModel or not targetModel.Parent then return end
     if isBossNPC(targetModel) then return end
     local now = os.clock()
-    if now - _V.lastBringTime < 0.15 then return end
+    if now - _V.lastBringTime < 0.35 then return end   -- [V32.1.1] P15: 0.15 -> 0.35
     _V.lastBringTime = now
 
     local targetPos = getNPCPos(targetModel)
@@ -2191,9 +2227,44 @@ local function clickUIButton(btn, preferPhysical)
     end
 end
 
+-- [V32.1.1] P11: tim panel quest bang NUT ABANDON (dau hieu manh nhat, khong phu thuoc
+-- ten Frame/ngon ngu). Truoc day chi do theo path Main.Quest -> game doi UI la mat quest.
+local function isAbandonText(txt)
+    local t = string.lower(tostring(txt or ""))
+    if t == "" then return false end
+    return t:find("abandon", 1, true) ~= nil
+        or t:find("cancelar", 1, true) ~= nil
+        or t:find("huy", 1, true) ~= nil
+        or t:find("放弃", 1, true) ~= nil
+end
+
+local function panelFromAbandonButton(pg)
+    for _, d in ipairs(pg:GetDescendants()) do
+        if d:IsA("GuiButton") and isAbandonText(d.Text) then
+            local p, guard = d.Parent, 0
+            while p and p ~= pg and guard < 6 do
+                guard = guard + 1
+                if p:IsA("Frame") or p:IsA("CanvasGroup") or p:IsA("ImageLabel") then
+                    local labels = 0
+                    for _, c in ipairs(p:GetDescendants()) do
+                        if c:IsA("TextLabel") and c.Visible then labels = labels + 1 end
+                    end
+                    if labels >= 2 and isGuiActuallyVisible(p) then
+                        return p
+                    end
+                end
+                p = p.Parent
+            end
+        end
+    end
+    return nil
+end
+
 local function getQuestPanel()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     if not pg then return nil end
+    local fromBtn = panelFromAbandonButton(pg)
+    if fromBtn then return fromBtn end
     local main = pg:FindFirstChild("Main")
     if main then
         local q = main:FindFirstChild("Quest")
@@ -3152,6 +3223,9 @@ local function acceptQuestForIsland(islandInfo)
     end
     if success then
         -- Reset timer để vòng farm lập tức bay đi tìm quái ngay tick tiếp theo!
+        _V.questAcceptedAt = os.clock()
+        _V.questPanelSeen = false
+        _V.questPanelLastSeen = nil
         questLastAction = 0
         task.wait(0.15)
         if isDialogueOpen() then
@@ -3298,11 +3372,31 @@ local function updateAutoFarmMaxLevel()
 
     local active, _, joined, curCount, maxCount = getActiveQuestInfo()
 
+    -- [V32.1.1] P11: neu doc panel that bai (game doi UI/ngon ngu) van coi la dang co quest
+    -- -> hub tiep tuc bay toi quai va danh, khong dung yen o NPC nhu truoc.
+    if active then
+        _V.questPanelSeen = true
+        _V.questPanelLastSeen = now
+    elseif _V.questPanelSeen and _V.questPanelLastSeen and (now - _V.questPanelLastSeen) > 30 then
+        _V.questPanelSeen = false
+    end
+    if not active and _V.lastAcceptedQuestEnemy and not _V.questPanelSeen
+        and _V.questAcceptedAt and (now - _V.questAcceptedAt) < 90 then
+        active = true
+        joined = _V.lastAcceptedQuestEnemy
+        _V.questFallbackMode = true
+    else
+        _V.questFallbackMode = false
+    end
+
     -- Phát hiện quest vừa hoàn thành -> reset lập tức để bay về nhận quest mới
     if _V.hasActiveQuestFlag and not active then
         print("[Quest] ✅ Đã hoàn thành quest! Đang quay lại nhận quest tiếp theo...")
         farmTarget = nil
         _V.lastAcceptedQuestEnemy = nil
+        _V.questAcceptedAt = nil
+        _V.questPanelSeen = false
+        _V.questPanelLastSeen = nil
         releaseHoverLock()
         _V.stopTween()
         questLastAccept = 0
@@ -3374,7 +3468,15 @@ local function updateAutoFarmMaxLevel()
                             _V.farmStatusText = "Đang chờ quái respawn: " .. enemyFromQuest
                         end
                     else
-                        _V.farmStatusText = "Không tìm thấy quái: " .. enemyFromQuest
+                        -- [V32.1.1] P11: khong tim ra quai dung ten quest -> farm quai gan nhat
+                        local nearMob = _V.findNearestMob(true)
+                        if nearMob then
+                            _V.farmStatusText = "Không thấy " .. enemyFromQuest .. " -> farm quái gần nhất: " .. nearMob.Name
+                            _V.engageFarmTarget(nearMob, getNPCLevel(nearMob) or playerLv,
+                                string.format("[Quest Fallback] Farm gần nhất: %s", nearMob.Name))
+                        else
+                            _V.farmStatusText = "Không tìm thấy quái: " .. enemyFromQuest
+                        end
                     end
                 end
             else
@@ -3949,6 +4051,40 @@ local function drawLine(parent, p1, p2, color, thickness)
     line.Parent = parent
 end
 
+-- [V32.1.1] P13: pool Frame cho skeleton/snapline. Truoc day moi 2 frame lai Destroy
+-- roi Instance.new lai toan bo line cua moi player -> hang tram Instance/giay = lag.
+local function drawLinePooled(parent, key, p1, p2, color, thickness)
+    local line = parent:FindFirstChild(key)
+    if not line then
+        line = Instance.new("Frame")
+        line.Name = key
+        line.AnchorPoint = Vector2.new(0.5, 0.5)
+        line.BorderSizePixel = 0
+        line.ZIndex = 4
+        line.Parent = parent
+    end
+    local dir = p2 - p1
+    local len = dir.Magnitude
+    if len < 1 then
+        line.Visible = false
+        return false
+    end
+    local angle = math.deg(math.atan2(dir.Y, dir.X))
+    local mid = (p1 + p2) / 2
+    line.Visible = true
+    line.Size = UDim2.fromOffset(len, thickness or 1.5)
+    line.Position = UDim2.fromOffset(mid.X, mid.Y)
+    line.BackgroundColor3 = color
+    line.Rotation = angle
+    return true
+end
+
+local function hideLinePool(parent)
+    for _, c in ipairs(parent:GetChildren()) do
+        if c:IsA("Frame") then c.Visible = false end
+    end
+end
+
 local function isInFOV(targetPos)
     if not Camera then return false end
     if Config.AimbotFOV >= 360 then return true end
@@ -4122,9 +4258,10 @@ end)
 -- [V32.1] P8: cache quai cho Mob ESP
 task.spawn(function()
     while true do
-        task.wait(1.0)
+        task.wait(2.0)   -- [V32.1.1] P15: 1s -> 2s
         if Config.MobESPEnabled then
-            local ok, res = pcall(function() return getAllEnemyModels(true) end)
+            -- force = false: dung cache 0.4s, khong quet lai ca Workspace moi lan
+            local ok, res = pcall(function() return getAllEnemyModels(false) end)
             if ok and res then
                 _V.mobESPCache = res
             end
@@ -4139,6 +4276,9 @@ local frameCount = 0
 RunService.RenderStepped:Connect(function()
     frameCount = frameCount + 1
     pcall(updateFOVCircle)
+    -- [V32.1.1] P14: cap nhat ESP moi N frame (mac dinh 2) -> giam ~50% tai nguyen ESP
+    local espStep = Config.ESPStep or 2
+    if espStep > 1 and (frameCount % espStep) ~= 0 then return end
     if not Camera then return end
     local vp = Camera.ViewportSize
     if vp.X <= 0 or vp.Y <= 0 then return end
@@ -4155,12 +4295,12 @@ RunService.RenderStepped:Connect(function()
                 local pos = getFruitPosition(obj) or entry.pos
                 local sp = Camera:WorldToViewportPoint(pos)
                 local vis = fruitVisuals[obj]
+                seen[obj] = true   -- [V32.1.1] P15: danh dau TRUOC khi check huong nhin
                 if sp.Z > 0 then
                     if not vis then
                         vis = createFruitVisual()
                         fruitVisuals[obj] = vis
                     end
-                    seen[obj] = true
                     local dist = (pos - myPos).Magnitude
                     vis.holder.Visible = true
                     vis.holder.Position = UDim2.fromOffset(sp.X - 60, sp.Y - 16)
@@ -4197,12 +4337,12 @@ RunService.RenderStepped:Connect(function()
                 local pos = entry.pos
                 local sp = Camera:WorldToViewportPoint(pos)
                 local vis = _V.chestVisuals[obj]
+                seen[obj] = true   -- [V32.1.1] P15
                 if sp.Z > 0 then
                     if not vis then
                         vis = _V.createSimpleTagVisual(Color3.fromRGB(255, 215, 70))
                         _V.chestVisuals[obj] = vis
                     end
-                    seen[obj] = true
                     vis.holder.Visible = true
                     vis.holder.Position = UDim2.fromOffset(sp.X - 70, sp.Y - 14)
                     vis.nameLbl.Text = "Chest"
@@ -4236,12 +4376,12 @@ RunService.RenderStepped:Connect(function()
                 local pos = getNPCPos(obj) or entry.pos
                 local sp = Camera:WorldToViewportPoint(pos + Vector3.new(0, 3, 0))
                 local vis = _V.questNPCVisuals[obj]
+                seen[obj] = true   -- [V32.1.1] P15
                 if sp.Z > 0 then
                     if not vis then
                         vis = _V.createSimpleTagVisual(Color3.fromRGB(100, 235, 255))
                         _V.questNPCVisuals[obj] = vis
                     end
-                    seen[obj] = true
                     vis.holder.Visible = true
                     vis.holder.Position = UDim2.fromOffset(sp.X - 70, sp.Y - 14)
                     vis.nameLbl.Text = "[Q] " .. entry.name
@@ -4275,12 +4415,12 @@ RunService.RenderStepped:Connect(function()
                 if pos then
                     local sp = Camera:WorldToViewportPoint(pos + Vector3.new(0, 3, 0))
                     local vis = _V.mobESPVisuals[mob]
+                    seen[mob] = true   -- [V32.1.1] P15
                     if sp.Z > 0 then
                         if not vis then
                             vis = _V.createSimpleTagVisual(Color3.fromRGB(255, 70, 70))
                             _V.mobESPVisuals[mob] = vis
                         end
-                        seen[mob] = true
                         vis.holder.Visible = true
                         vis.holder.Position = UDim2.fromOffset(sp.X - 70, sp.Y - 14)
                         vis.nameLbl.Text = mob.Name
@@ -4313,7 +4453,7 @@ RunService.RenderStepped:Connect(function()
                 obj.box.Visible = false
                 obj.skeleton.Visible = false
                 for _, c in ipairs(obj.lineC:GetChildren()) do
-                    if c:IsA("Frame") then c:Destroy() end
+                    if c:IsA("Frame") then c.Visible = false end
                 end
             end
             continue
@@ -4336,7 +4476,7 @@ RunService.RenderStepped:Connect(function()
                 obj.box.Visible = false
                 obj.skeleton.Visible = false
                 for _, c in ipairs(obj.lineC:GetChildren()) do
-                    if c:IsA("Frame") then c:Destroy() end
+                    if c:IsA("Frame") then c.Visible = false end
                 end
             end
             continue
@@ -4417,35 +4557,44 @@ RunService.RenderStepped:Connect(function()
             obj.box.Visible = false
         end
 
-        if frameCount % 2 == 0 then
-            for _, c in ipairs(obj.skeleton:GetChildren()) do
-                if c:IsA("Frame") then c:Destroy() end
+        -- [V32.1.1] P13: vu ve lai bang pool, khong Destroy/Instance.new moi frame
+        if Config.SkeletonEnabled and minX then
+            obj.skeleton.Visible = true
+            local idx = 0
+            for _, pair in ipairs(getSkeletonPairs(char)) do
+                local p1 = Camera:WorldToViewportPoint(pair[1].Position)
+                local p2 = Camera:WorldToViewportPoint(pair[2].Position)
+                idx = idx + 1
+                if p1.Z > 0 and p2.Z > 0 then
+                    drawLinePooled(obj.skeleton, "SK" .. idx, Vector2.new(p1.X, p1.Y), Vector2.new(p2.X, p2.Y), Config.ColorSkeleton, 1.5)
+                elseif idx > 0 then
+                    local ln = obj.skeleton:FindFirstChild("SK" .. idx)
+                    if ln then ln.Visible = false end
+                end
             end
-            if Config.SkeletonEnabled and minX then
-                obj.skeleton.Visible = true
-                for _, pair in ipairs(getSkeletonPairs(char)) do
-                    local p1 = Camera:WorldToViewportPoint(pair[1].Position)
-                    local p2 = Camera:WorldToViewportPoint(pair[2].Position)
-                    if p1.Z > 0 and p2.Z > 0 then
-                        drawLine(obj.skeleton, Vector2.new(p1.X, p1.Y), Vector2.new(p2.X, p2.Y), Config.ColorSkeleton, 1.5)
-                    end
+            for _, c in ipairs(obj.skeleton:GetChildren()) do
+                if c:IsA("Frame") and tonumber(c.Name:match("^SK(%d+)$") or 0) > idx then
+                    c.Visible = false
+                end
+            end
+        else
+            obj.skeleton.Visible = false
+        end
+
+        if Config.LineEnabled and minX then
+            local head = char:FindFirstChild("Head") or getRoot(player)
+            if head then
+                local sp = Camera:WorldToViewportPoint(head.Position)
+                if sp.Z > 0 and sp.X >= 0 and sp.X <= vp.X and sp.Y >= 0 and sp.Y <= vp.Y then
+                    drawLinePooled(obj.lineC, "SL", Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y), Config.ColorLine, 1.2)
+                else
+                    hideLinePool(obj.lineC)
                 end
             else
-                obj.skeleton.Visible = false
+                hideLinePool(obj.lineC)
             end
-
-            for _, c in ipairs(obj.lineC:GetChildren()) do
-                if c:IsA("Frame") then c:Destroy() end
-            end
-            if Config.LineEnabled and minX then
-                local head = char:FindFirstChild("Head") or getRoot(player)
-                if head then
-                    local sp = Camera:WorldToViewportPoint(head.Position)
-                    if sp.Z > 0 and sp.X >= 0 and sp.X <= vp.X and sp.Y >= 0 and sp.Y <= vp.Y then
-                        drawLine(obj.lineC, Vector2.new(cx, cy), Vector2.new(sp.X, sp.Y), Config.ColorLine, 1.2)
-                    end
-                end
-            end
+        else
+            hideLinePool(obj.lineC)
         end
     end
 end)
@@ -4472,7 +4621,9 @@ local function findClosestTargetForCamera()
                 if Config.RequirePvP and not isPlayerInPvP(p) then continue end
                 local dist = (aimPt - myPos).Magnitude
                 if dist <= Config.CameraLockRange then
-                    if Config.AimOnlyInFOV and not isInFOV(aimPt) then continue end
+                    local inRange = aimRangeOk(aimPt, myRoot)
+                    if inRange == false then continue end
+                    if Config.AimOnlyInFOV and inRange == nil and not isInFOV(aimPt) then continue end
                     if dist < bestDist then
                         best, bestDist = p, dist
                     end
@@ -4509,6 +4660,19 @@ end)
 local aimLockTarget = nil
 local aimLockUntil  = 0
 
+-- [V32.1.1] P10: che do aim 180 (nua mat phang truoc) / 360 (moi huong)
+local function aimRangeOk(aimPt, myRoot)
+    local mode = Config.AimMode or "Off"
+    if mode == "360" then return true end
+    if mode == "180" then
+        if not myRoot then return true end
+        local dir = aimPt - myRoot.Position
+        if dir.Magnitude < 0.01 then return true end
+        return dir.Unit:Dot(myRoot.CFrame.LookVector) >= 0
+    end
+    return nil
+end
+
 local function findNearestPlayerForAim()
     local best, bestDist = nil, math.huge
     local myRoot = getRoot(LocalPlayer)
@@ -4522,7 +4686,9 @@ local function findNearestPlayerForAim()
                 if Config.RequirePvP and not isPlayerInPvP(p) then continue end
                 local myPos = myRoot and myRoot.Position or camPos
                 local dist = (aimPt - myPos).Magnitude
-                if isInFOV(aimPt) and dist < bestDist then
+                local inRange = aimRangeOk(aimPt, myRoot)
+                if inRange == nil then inRange = isInFOV(aimPt) end
+                if inRange and dist <= (Config.AimRangeStuds or 500) and dist < bestDist then
                     best, bestDist = p, dist
                 end
             end
@@ -4554,6 +4720,18 @@ local function silentAimFire()
     snapAimToTarget(target, true)
 end
 
+-- [V32.1.1] P10: hook cho skill/M1 - xoay nguoi vao muc tieu roi moi bam chieu
+function _V.snapAimNearest(lock)
+    local target = findNearestPlayerForAim()
+    if not target then return nil end
+    snapAimToTarget(target, lock ~= false)
+    -- giu khoa lau hon animation chieu de don danh khong lech
+    if lock ~= false then
+        aimLockUntil = os.clock() + math.max(Config.AimLockDuration or 0.35, 0.55)
+    end
+    return target
+end
+
 RunService.Heartbeat:Connect(function()
     if os.clock() < aimLockUntil and aimLockTarget then
         local char = aimLockTarget.Character
@@ -4581,8 +4759,10 @@ end)
 -- TELEPORT TO ISLAND
 -- ========================================================
 local function teleportToIsland(islandName, basePos)
+    if not basePos then return end
     local offset = TELEPORT_OVERRIDES[islandName] or Vector3.new(0, 5, 0)
-    _V.travelToPosition(basePos + offset, false)
+    releaseHoverLock()
+    _V.travelToPosition(basePos + offset, true)
 end
 
 -- ========================================================
@@ -5485,16 +5665,29 @@ local function buildUI()
     regSlider(PvPPage, "CameraLockRange", "📏", "Tầm Camera Lock", 200, 2000, false)
     regToggle(PvPPage, "ShowFOVCircle", "⭕", "Hiển thị vòng FOV", "Bật/tắt vòng tròn FOV", function() updateFOVCircle() end)
     regToggle(PvPPage, "RequirePvP", "🛡", "Chỉ aim PvP", "Chỉ bám mục tiêu đang PvP")
+    createActionRow(PvPPage, "🔁", "Aim 180° (nửa mặt trước)", "Khoá mục tiêu trong 180 độ phía trước, bấm lần nữa để tắt", function()
+        Config.AimMode = (Config.AimMode == "180") and "Off" or "180"
+        print("[Aim] AimMode =", Config.AimMode)
+    end)
+    createActionRow(PvPPage, "🌐", "Aim 360° (mọi hướng)", "Khoá mục tiêu mọi hướng quanh nhân vật, bỏ qua FOV", function()
+        Config.AimMode = (Config.AimMode == "360") and "Off" or "360"
+        print("[Aim] AimMode =", Config.AimMode)
+    end)
+    regSlider(PvPPage, "AimRangeStuds", "📡", "Tầm Aim 180/360", 50, 2000, false)
+    regToggle(PvPPage, "SkillAimEnabled", "🗡", "Skill Aim (Z/X/C/V đều dính người)", "Xoay nhân vật vào mục tiêu ngay trước khi bấm skill")
 
     -- 5. TELEPORT
     local MovePage = createPage("move")
     createSectionHeader(MovePage, "🌍", "Teleport (" .. #Islands .. " Đảo + Kho Đồ)")
     for _, item in ipairs(Islands) do
-        local desc = item.minLv > 0 and string.format("Lv %d-%d", item.minLv, item.maxLv) or "Địa điểm đặc biệt"
-        createActionRow(MovePage, "🏝️", item.name, desc, function()
-            teleportToIsland(item.name, item.pos)
-            print("[TP] " .. item.name)
-        end)
+        -- [V32.1.1] P12: bo qua dao placeholder (pos 0,0,0) de khong TP ve giua bien
+        if not item.placeholder then
+            local desc = item.minLv > 0 and string.format("Lv %d-%d", item.minLv, item.maxLv) or "Địa điểm đặc biệt"
+            createActionRow(MovePage, "🏝️", item.name, desc, function()
+                teleportToIsland(item.name, item.pos)
+                print("[TP] " .. item.name)
+            end)
+        end
     end
     createActionRow(MovePage, "🗡", "TP đến Kho Đồ", "Bay/TP tới Weapons Storage", function()
         _V.travelToPosition(KHO_DO_POS + Vector3.new(0, 5, 0), false)
