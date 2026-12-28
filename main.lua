@@ -1,6 +1,6 @@
 --[[
     ========================================================
-    🛠️ NGPHU HUB V32.0 - AUTO QUEST + FLY FARM + CANDY FARM + FULL BLOX FRUITS
+    🛠️ NGPHU HUB V32.1 - AUTO QUEST + FLY FARM + CANDY FARM + FULL BLOX FRUITS
     ========================================================
     - FIX TRIỆT ĐỂ Auto Farm Max Level (Nhận Quest -> Tự Bay -> Đánh -> Xong Quest -> Nhận Tiếp):
         + Fix kẹt isDialogueOpen() sau khi nhận quest (không còn khóa vòng farm/đánh)
@@ -59,8 +59,18 @@ pcall(function()
     end
 end)
 
-local VERSION = "V32.0"
+local VERSION = "V32.1"
 local CFG_FILE = "NGPHU_HUB_V32.cfg"
+
+-- [V32.1] P1: chống load 2 lần trong cùng session (trước đây dán 2 lần -> 2 GUI,
+-- 2 bộ vòng lặp 0.12s, 2 ESP, 2 lần tween -> giật gấp đôi)
+if getgenv then
+    if getgenv().NGPHU_HUB_LOADED then
+        print("[NGPHU] Hub da chay trong session nay, bo qua load lan 2.")
+        return
+    end
+    getgenv().NGPHU_HUB_LOADED = true
+end
 
 -- ========================================================
 -- CONFIG
@@ -86,6 +96,7 @@ local Config = {
     AutoStoreFruit     = false,
     ChestESPEnabled    = false,
     QuestNPCESP        = false,
+    MobESPEnabled      = false,   -- [V32.1] P8
 
     ShowFOVCircle      = false,
     AimbotFOV          = 120,
@@ -275,6 +286,20 @@ local Islands = {
     { name = "SkyArea1",   pos = Vector3.new(-4662.9, 907.1, -1777.5),minLv = 450, maxLv = 575, questEnemy = "God's Guard",         questId = "SkyQuest",       questNum = 2, enemies = {"God's Guard"} },
     { name = "SkyArea2",   pos = Vector3.new(-7822.0, 5645.8, -1457.7),minLv = 575,maxLv = 700, questEnemy = "Shanda",              questId = "SkyQuest",       questNum = 3, enemies = {"Shanda", "Royal Squad", "Royal Soldier", "Wysper", "Thunder God"} },
     { name = "Fountain",   pos = Vector3.new(5713.7, 281.5, 4392.4),  minLv = 700, maxLv = 750, questEnemy = "Galley Pirate",       questId = "FountainQuest",  questNum = 1, enemies = {"Galley Pirate", "Galley Captain", "Cyborg"} },
+
+    -- ===== [V32.1] P9: SEA 3 (Lv 750+) - KHUNG CHỜ TOẠ ĐỘ =====
+    -- placeholder = true -> getIslandForLevel() bỏ qua, hub tự fallback Fountain,
+    -- KHÔNG bay sai chỗ khi pos còn Vector3.new(0,0,0).
+    -- Đứng tại mỗi đảo trong game rồi chạy snippet capture (xem cuối file) để lấy pos
+    -- thật, điền pos + minLv/maxLv/questEnemy/questId thật, rồi xoá placeholder = true.
+    { name = "PortTown",       pos = Vector3.new(0, 0, 0), minLv = 0, maxLv = 0, questEnemy = "", questId = "", questNum = 1, enemies = {}, placeholder = true },
+    { name = "Hydra",          pos = Vector3.new(0, 0, 0), minLv = 0, maxLv = 0, questEnemy = "", questId = "", questNum = 1, enemies = {}, placeholder = true },
+    { name = "GreatTree",      pos = Vector3.new(0, 0, 0), minLv = 0, maxLv = 0, questEnemy = "", questId = "", questNum = 1, enemies = {}, placeholder = true },
+    { name = "CastleOnTheSea", pos = Vector3.new(0, 0, 0), minLv = 0, maxLv = 0, questEnemy = "", questId = "", questNum = 1, enemies = {}, placeholder = true },
+    { name = "HauntedCastle",  pos = Vector3.new(0, 0, 0), minLv = 0, maxLv = 0, questEnemy = "", questId = "", questNum = 1, enemies = {}, placeholder = true },
+    { name = "SeaOfTreats",    pos = Vector3.new(0, 0, 0), minLv = 0, maxLv = 0, questEnemy = "", questId = "", questNum = 1, enemies = {}, placeholder = true },
+    { name = "TikiOutpost",    pos = Vector3.new(0, 0, 0), minLv = 0, maxLv = 0, questEnemy = "", questId = "", questNum = 1, enemies = {}, placeholder = true },
+    { name = "FloatingTurtle", pos = Vector3.new(0, 0, 0), minLv = 0, maxLv = 0, questEnemy = "", questId = "", questNum = 1, enemies = {}, placeholder = true },
 }
 
 local KHO_DO_POS = Vector3.new(-673.2, 6.4, 1606.6)
@@ -944,16 +969,30 @@ local function releaseHoverLock()
 end
 
 -- Auto NoClip khi đang bay / farm / Auto Boss / Auto Chest / bật NoClip
+-- [V32.1] P2: cache BasePart cua nhan vat. Truoc day moi frame vat ly deu
+-- goi char:GetDescendants() (co the hang tram Instance/frame) -> tut FPS khi farm.
+local noClipParts = {}
+local function refreshNoClipCache(char)
+    noClipParts = {}
+    if not char then return end
+    for _, p in ipairs(char:GetDescendants()) do
+        if p:IsA("BasePart") then
+            table.insert(noClipParts, p)
+        end
+    end
+end
+LocalPlayer.CharacterAdded:Connect(refreshNoClipCache)
+if LocalPlayer.Character then refreshNoClipCache(LocalPlayer.Character) end
+
 RunService.Stepped:Connect(function()
     local needNoClip = Config.NoClip or _V.isFlying or hoverLockActive
         or Config.AutoFarmMaxLv or Config.AutoFarmCandy or Config.AutoFarmNearest
         or Config.AutoBoss or Config.AutoChest or Config.AutoGrabFruit
     if not needNoClip then return end
-    local char = LocalPlayer.Character
-    if not char then return end
-    for _, part in ipairs(char:GetDescendants()) do
-        if part:IsA("BasePart") and part.CanCollide then
-            part.CanCollide = false
+    for i = 1, #noClipParts do
+        local p = noClipParts[i]
+        if p.Parent and p.CanCollide then
+            p.CanCollide = false
         end
     end
 end)
@@ -1489,44 +1528,67 @@ function _V.redeemAllCodes()
     local redeem = getRemote("Redeem")
     local commF = getRemote("CommF_")
     local sent = 0
+    -- [V32.1] P5: 28 code x 0.08s bi rate-limit -> phan lon tra "Invalid".
+    -- Gion 0.6s + dedupe code trung de Blox Fruits kip xu ly.
+    local done = {}
     for _, code in ipairs(codes) do
-        if redeem then
-            pcall(function() redeem:InvokeServer(code) end)
-            sent = sent + 1
-        elseif commF then
-            pcall(function() commF:InvokeServer("Redeem", code) end)
-            sent = sent + 1
+        local key = string.lower(code)
+        if not done[key] then
+            done[key] = true
+            if redeem then
+                pcall(function() redeem:InvokeServer(code) end)
+                sent = sent + 1
+            elseif commF then
+                pcall(function() commF:InvokeServer("Redeem", code) end)
+                sent = sent + 1
+            end
+            task.wait(0.6)
         end
-        task.wait(0.08)
     end
     print(string.format("[Codes] Đã thử nhập %d code Blox Fruits!", sent))
 end
 
 _V.fpsBoostApplied = false
+_V.fpsBoostBackup = {}
+_V.fpsBoostLightingBackup = nil
+
 function _V.applyFPSBoost()
     if _V.fpsBoostApplied then
         print("[FPS] Đã bật FPS Boost trước đó.")
         return
     end
     _V.fpsBoostApplied = true
+    _V.fpsBoostBackup = {}
+    -- [V32.1] P3: backup truoc khi pha map, de con duong khoi phuc khong can rejoin
     pcall(function()
+        _V.fpsBoostLightingBackup = {
+            GlobalShadows = _V.Lighting.GlobalShadows,
+            FogEnd = _V.Lighting.FogEnd,
+        }
         _V.Lighting.GlobalShadows = false
         _V.Lighting.FogEnd = 9e9
         for _, v in ipairs(_V.Lighting:GetDescendants()) do
             if v:IsA("BlurEffect") or v:IsA("SunRaysEffect")
             or v:IsA("ColorCorrectionEffect") or v:IsA("BloomEffect")
             or v:IsA("DepthOfFieldEffect") then
+                table.insert(_V.fpsBoostBackup, { kind = "effect", obj = v, enabled = v.Enabled })
                 v.Enabled = false
             end
         end
         for _, v in ipairs(Workspace:GetDescendants()) do
             if v:IsA("BasePart") then
+                table.insert(_V.fpsBoostBackup, {
+                    kind = "part", obj = v,
+                    material = v.Material, reflectance = v.Reflectance, shadow = v.CastShadow,
+                })
                 v.Material = Enum.Material.SmoothPlastic
                 v.Reflectance = 0
                 v.CastShadow = false
             elseif v:IsA("Decal") or v:IsA("Texture") then
+                table.insert(_V.fpsBoostBackup, { kind = "decal", obj = v, transparency = v.Transparency })
                 v.Transparency = 1
             elseif v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Fire") or v:IsA("Smoke") then
+                table.insert(_V.fpsBoostBackup, { kind = "effect", obj = v, enabled = v.Enabled })
                 v.Enabled = false
             end
         end
@@ -1535,7 +1597,41 @@ function _V.applyFPSBoost()
             if s and s.Rendering then s.Rendering.QualityLevel = Enum.QualityLevel.Level01 end
         end)
     end)
-    print("[FPS] ✅ Đã bật FPS Boost / Giảm lag!")
+    print(string.format("[FPS] ✅ Đã bật FPS Boost / Giảm lag! (%d đối tượng đã backup)", #_V.fpsBoostBackup))
+end
+
+function _V.restoreFPSBoost()
+    if not _V.fpsBoostApplied then
+        print("[FPS] FPS Boost chưa bật, không cần khôi phục.")
+        return
+    end
+    local n = 0
+    for _, b in ipairs(_V.fpsBoostBackup or {}) do
+        pcall(function()
+            if not b.obj or not b.obj.Parent then return end
+            if b.kind == "part" then
+                b.obj.Material = b.material
+                b.obj.Reflectance = b.reflectance
+                b.obj.CastShadow = b.shadow
+            elseif b.kind == "decal" then
+                b.obj.Transparency = b.transparency
+            else
+                b.obj.Enabled = b.enabled
+            end
+            n = n + 1
+        end)
+    end
+    pcall(function()
+        local bk = _V.fpsBoostLightingBackup
+        if bk then
+            _V.Lighting.GlobalShadows = bk.GlobalShadows
+            _V.Lighting.FogEnd = bk.FogEnd
+        end
+    end)
+    _V.fpsBoostBackup = {}
+    _V.fpsBoostLightingBackup = nil
+    _V.fpsBoostApplied = false
+    print(string.format("[FPS] ♻ Đã khôi phục %d đối tượng về trạng thái gốc.", n))
 end
 
 function _V.rejoinServer()
@@ -1559,17 +1655,24 @@ function _V.serverHop()
             local body = game:HttpGet(url)
             local data = _V.HttpService:JSONDecode(body)
             if data and data.data then
-                local candidates = {}
+                -- [V32.1] P6: truoc day random 1 server va loai bo server trong (playing > 0)
+                -- -> hay vao server gan full / tranh server trong. Gio cham diem: uu tien
+                -- server trong, sau do server con nhieu cho nhat.
+                local best, bestScore
                 for _, srv in ipairs(data.data) do
-                    if srv.id ~= game.JobId and type(srv.playing) == "number" and type(srv.maxPlayers) == "number"
-                    and srv.playing < srv.maxPlayers and srv.playing > 0 then
-                        table.insert(candidates, srv.id)
+                    if srv.id ~= game.JobId
+                    and type(srv.playing) == "number" and type(srv.maxPlayers) == "number"
+                    and srv.playing < srv.maxPlayers then
+                        local free = srv.maxPlayers - srv.playing
+                        local score = free * 10 + (srv.playing == 0 and 50 or 0)
+                        if not bestScore or score > bestScore then
+                            best, bestScore = srv.id, score
+                        end
                     end
                 end
-                if #candidates > 0 then
-                    local chosen = candidates[math.random(1, #candidates)]
-                    print("[Server] Đang chuyển sang server:", chosen)
-                    _V.TeleportService:TeleportToPlaceInstance(game.PlaceId, chosen, LocalPlayer)
+                if best then
+                    print("[Server] Đang chuyển sang server:", best)
+                    _V.TeleportService:TeleportToPlaceInstance(game.PlaceId, best, LocalPlayer)
                     return
                 end
             end
@@ -1671,6 +1774,10 @@ local function expandHitbox(model)
     if not model then return end
     local hum = model:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return end
+    -- [V32.1] P7: truoc day ghi Size lai moi tick 0.12s -> giat + ton network.
+    -- Gio chi gian 1 lan / model, respawn model moi thi attribute tu mat.
+    if model:GetAttribute("NGPHU_HB") then return end
+    model:SetAttribute("NGPHU_HB", true)
     local size = Config.HitboxExpandSize or 14
     for _, partName in ipairs({"Head", "UpperTorso", "Torso", "HumanoidRootPart"}) do
         local p = model:FindFirstChild(partName)
@@ -3114,13 +3221,13 @@ end
 local function getIslandForLevel(playerLv)
     local best, bestMin = nil, -1
     for _, isl in ipairs(Islands) do
-        if isl.minLv > 0 and playerLv >= isl.minLv and playerLv <= isl.maxLv then
+        if isl.minLv > 0 and not isl.placeholder and playerLv >= isl.minLv and playerLv <= isl.maxLv then
             if isl.minLv > bestMin then best, bestMin = isl, isl.minLv end
         end
     end
     if not best then
         for _, isl in ipairs(Islands) do
-            if isl.minLv > 0 and playerLv >= isl.minLv then
+            if isl.minLv > 0 and not isl.placeholder and playerLv >= isl.minLv then
                 if isl.minLv > bestMin then best, bestMin = isl, isl.minLv end
             end
         end
@@ -3179,6 +3286,9 @@ end
 local function updateAutoFarmMaxLevel()
     if isAcceptingQuest then return end
     local now = os.clock()
+    -- [V32.1] P4: quest su kien truoc day dung task.wait(0.35) ngay trong tick 0.12s
+    -- -> chan ca vong farm. Gio dung timer, khong block.
+    if _V.skipSpecialNextAt and now < _V.skipSpecialNextAt then return end
     if now - questLastAction < 0.35 then return end
     questLastAction = now
 
@@ -3216,7 +3326,7 @@ local function updateAutoFarmMaxLevel()
                 releaseHoverLock()
                 _V.hasActiveQuestFlag = false
                 questLastAccept = 0
-                task.wait(0.35)
+                _V.skipSpecialNextAt = os.clock() + 0.35
             else
                 _V.farmStatusText = "Đang giữ quest sự kiện (bật Auto Skip để hủy)"
             end
@@ -3281,7 +3391,9 @@ local function updateAutoFarmMaxLevel()
     releaseHoverLock()
 
     local isl = getIslandForLevel(playerLv)
-    if playerLv >= 750 then
+    -- [V32.1] P9: chỉ fallback Fountain khi CHƯA có đảo Sea 3 hợp lệ (placeholder),
+    -- trước đây Lv>=750 luôn bị ép về Fountain -> farm quest exp ~0
+    if playerLv >= 750 and (not isl or isl.placeholder) then
         isl = findIslandByName("Fountain") or isl
     end
     if not isl or not isl.questEnemy then
@@ -3932,6 +4044,7 @@ end
 
 _V.chestESPCache, _V.chestVisuals = {}, {}
 _V.questNPCCache, _V.questNPCVisuals = {}, {}
+_V.mobESPCache, _V.mobESPVisuals = {}, {}   -- [V32.1] P8
 
 function _V.createSimpleTagVisual(color)
     local holder = Instance.new("Frame")
@@ -4002,6 +4115,21 @@ task.spawn(function()
             _V.questNPCCache = list
         else
             _V.questNPCCache = {}
+        end
+    end
+end)
+
+-- [V32.1] P8: cache quai cho Mob ESP
+task.spawn(function()
+    while true do
+        task.wait(1.0)
+        if Config.MobESPEnabled then
+            local ok, res = pcall(function() return getAllEnemyModels(true) end)
+            if ok and res then
+                _V.mobESPCache = res
+            end
+        else
+            if #_V.mobESPCache > 0 then _V.mobESPCache = {} end
         end
     end
 end)
@@ -4133,6 +4261,46 @@ RunService.RenderStepped:Connect(function()
         for obj, vis in pairs(_V.questNPCVisuals) do
             destroyFruitVisual(vis)
             _V.questNPCVisuals[obj] = nil
+        end
+    end
+
+    -- ===== [V32.1] P8: ESP QUAI (dung cho farm/pvp) =====
+    if Config.MobESPEnabled then
+        local myRoot = getRoot(LocalPlayer)
+        local myPos = myRoot and myRoot.Position or Vector3.zero
+        local seen = {}
+        for _, mob in ipairs(_V.mobESPCache) do
+            if mob and mob.Parent then
+                local pos = getNPCPos(mob)
+                if pos then
+                    local sp = Camera:WorldToViewportPoint(pos + Vector3.new(0, 3, 0))
+                    local vis = _V.mobESPVisuals[mob]
+                    if sp.Z > 0 then
+                        if not vis then
+                            vis = _V.createSimpleTagVisual(Color3.fromRGB(255, 70, 70))
+                            _V.mobESPVisuals[mob] = vis
+                        end
+                        seen[mob] = true
+                        vis.holder.Visible = true
+                        vis.holder.Position = UDim2.fromOffset(sp.X - 70, sp.Y - 14)
+                        vis.nameLbl.Text = mob.Name
+                        vis.distLbl.Text = string.format("%dm", math.floor((pos - myPos).Magnitude))
+                    else
+                        if vis then vis.holder.Visible = false end
+                    end
+                end
+            end
+        end
+        for obj, vis in pairs(_V.mobESPVisuals) do
+            if not seen[obj] or not obj.Parent then
+                destroyFruitVisual(vis)
+                _V.mobESPVisuals[obj] = nil
+            end
+        end
+    else
+        for obj, vis in pairs(_V.mobESPVisuals) do
+            destroyFruitVisual(vis)
+            _V.mobESPVisuals[obj] = nil
         end
     end
 
@@ -5397,6 +5565,9 @@ local function buildUI()
     createActionRow(MiscPage, "🚀", "FPS Boost / Giảm Lag", "Tắt bóng, hiệu ứng, texture giúp treo máy mượt hơn", function()
         _V.applyFPSBoost()
     end)
+    createActionRow(MiscPage, "♻", "Hoàn Tác FPS Boost", "Khôi phục material/texture/hiệu ứng gốc, không cần rejoin", function()
+        _V.restoreFPSBoost()
+    end)
     createActionRow(MiscPage, "🔄", "Rejoin Server", "Vào lại đúng server hiện tại", function()
         _V.rejoinServer()
     end)
@@ -5427,6 +5598,7 @@ local function buildUI()
     createSectionHeader(VisualPage, "📦", "ESP Phụ Trợ")
     regToggle(VisualPage, "ChestESPEnabled", "📦", "ESP Rương (Chest ESP)", "Hiện vị trí & khoảng cách rương")
     regToggle(VisualPage, "QuestNPCESP", "❗", "ESP NPC Quest Giver", "Hiện vị trí NPC nhận nhiệm vụ [Q]")
+    regToggle(VisualPage, "MobESPEnabled", "👹", "ESP Quái (Mob ESP)", "Hiện tên + khoảng cách quái đang sống [V32.1]")
 
     createSectionHeader(VisualPage, "👁", "Visual - FULL ESP (All Players)")
     regToggle(VisualPage, "ESPEnabled", "📦", "ESP", "Bật/tắt toàn bộ ESP")
