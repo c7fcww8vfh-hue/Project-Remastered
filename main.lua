@@ -113,13 +113,13 @@ local Config = {
     AutoCandyShop        = false,
 
     -- MOVEMENT & COMBAT (Blox Fruits style)
-    TravelMode        = "Tween", -- "Tween" | "Instant"
+    TravelMode        = "Instant", -- "Tween" | "Instant"
     TweenSpeed        = 280,
     FarmPosition      = "Above", -- "Above" | "Behind" | "Below"
     BringMob          = true,
     BringMobRange     = 250,
     FastAttack        = true,
-    AttackDelay       = 0.08,
+    AttackDelay       = 0.02,
     UseEKeyAttack     = false,
     AutoSkillZ        = false,
     AutoSkillX        = false,
@@ -128,8 +128,8 @@ local Config = {
 
     AutoEquipWeapon   = true,
     WeaponType        = "Sword",
-    M1Reach           = 10.0,
-    HoverOffset       = 10.0,
+    M1Reach           = 20.0,
+    HoverOffset       = 1.0,
 
     -- CHARACTER & UTILITIES
     NoClip            = false,
@@ -156,7 +156,7 @@ local Config = {
 
     AntiAFK           = true,
     AutoHitboxFarm    = true,
-    HitboxExpandSize  = 14,
+    HitboxExpandSize  = 1,
     AutoLoadConfig    = false,
 
     ESP_BoxScale   = 1.0,
